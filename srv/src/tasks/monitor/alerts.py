@@ -142,6 +142,33 @@ def _alarm(msg: dict, region: str) -> dict | None:
     )
 
 
+def lead_alert(event: dict) -> dict:
+    """Alert for a lead that submitted their listing on /earnings-gap (direct invoke)."""
+    listing = event.get("listing") or {}
+    name = (event.get("name") or "").strip()
+    who = name or "A lead"
+    if listing.get("kind") == "name":
+        title = f"{who} shared a listing name"
+    else:
+        title = f"{who} shared their Airbnb listing"
+    detail = [event.get("address") or "", "" if listing.get("url") else listing.get("input", "")]
+    links = []
+    if listing.get("url"):
+        links.append({"label": "Airbnb", "url": listing["url"]})
+    contact_url = (event.get("hubspot") or {}).get("result", {}).get("contactUrl")
+    if contact_url:
+        links.append({"label": "HubSpot", "url": contact_url})
+    return _alert(
+        alert_id=event["requestId"],
+        ts=_iso(event.get("submittedAt")),
+        kind="lead",
+        severity=INFO,
+        title=title,
+        detail=" · ".join(d for d in detail if d),
+        links=links,
+    )
+
+
 def parse_message(raw: str, region: str, log_group: str) -> dict | None:
     """Build an alert from one SNS message body, or None when it is not an alert."""
     try:

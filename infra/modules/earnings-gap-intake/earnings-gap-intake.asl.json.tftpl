@@ -48,6 +48,7 @@
                 "Payload.$": "$"
               },
               "ResultSelector": { "result.$": "$.Payload" },
+              "ResultPath": "$.hubspot",
               "Retry": [
                 {
                   "ErrorEquals": [
@@ -67,7 +68,32 @@
               "Catch": [
                 { "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "AlertHubSpotFailed" }
               ],
+              "Next": "RecordLeadAlert"
+            },
+            "RecordLeadAlert": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Parameters": {
+                "FunctionName": "${monitor_lambda_arn}",
+                "Payload": {
+                  "type": "new_listing",
+                  "requestId.$": "$.requestId",
+                  "submittedAt.$": "$.submittedAt",
+                  "name.$": "$.name",
+                  "address.$": "$.address",
+                  "listing.$": "$.listing",
+                  "hubspot.$": "$.hubspot"
+                }
+              },
+              "Retry": [
+                { "ErrorEquals": ["States.ALL"], "IntervalSeconds": 5, "BackoffRate": 2, "MaxAttempts": 3 }
+              ],
+              "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "LeadAlertSkipped" }],
               "End": true
+            },
+            "LeadAlertSkipped": {
+              "Type": "Succeed",
+              "Comment": "The lead is already in HubSpot; a missing admin alert must not fail the intake"
             },
             "AlertHubSpotFailed": {
               "Type": "Task",
