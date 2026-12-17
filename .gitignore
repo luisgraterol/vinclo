@@ -49,3 +49,6 @@ __pycache__/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# HubSpot Service Key (local only)
+.hubspot_servicekey

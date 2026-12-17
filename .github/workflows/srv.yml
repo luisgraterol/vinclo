@@ -12,7 +12,7 @@ on:
       task:
         description: Task de ECS a correr
         type: choice
-        options: [web-extractor, normalize]
+        options: [web-extractor, normalize, crm-sync]
         required: true
       args:
         description: 'Argumentos, ej. "--job nashville-str-permits" o "--dataset leads"'

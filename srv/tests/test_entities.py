@@ -19,3 +19,8 @@ def test_entity_key_matches_across_spellings():
 
 def test_entity_key_distinguishes_different_entities():
     assert entity_key("SUN LLC") != entity_key("MOON LLC")
+
+
+def test_spaced_llc_is_an_entity():
+    assert looks_like_entity("ALANDR L L C")
+    assert entity_key("ALANDR L L C") == entity_key("ALANDR LLC")

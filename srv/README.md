@@ -37,6 +37,24 @@ s3://vinclo-downstream/normalized/<dataset>/date=YYYY-MM-DD/<dataset>.csv
 Cada línea de `data.jsonl` es `{job, run_id, extracted_at, source_url, data}`; `data` es el registro
 tal cual lo entrega la fuente.
 
+## crm-sync (HubSpot)
+
+`crm-sync --dataset leads` lee `exports/leads/leads-latest.csv` y crea o actualiza un contacto
+por dueño, identificado por `vinclo_lead_key` (propiedad de valor único).
+
+- La configuración de HubSpot manda: las columnas del CSV son nombres internos de propiedades y
+  sus valores son opciones internas. Si algo no coincide, la tarea aborta sin escribir.
+- Datos de las fuentes (propiedad, unidades, licencia, `vinclo_last_seen`…) se refrescan cada
+  semana; el resto solo llena campos vacíos. Owner (Rafael) y Lead Status "On list" solo al crear.
+  Nunca toca Outcome, Sequence day, notas ni actividades.
+- Un contacto manual sin `vinclo_lead_key` con el mismo teléfono se reutiliza en vez de duplicarse.
+- El token vive en SSM (`/vinclo/crm-sync/hubspot-token`); local: `HUBSPOT_TOKEN`.
+
+```bash
+poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --dry-run
+poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --create-missing-properties --limit 20
+```
+
 ## Agregar un job
 
 1. Crear `src/tasks/web_extractor/jobs/<nombre>.py` con una clase decorada con `@register`

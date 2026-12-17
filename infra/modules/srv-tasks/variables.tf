@@ -59,7 +59,7 @@ variable "region" {
 }
 
 variable "schedules" {
-  description = "Schedules por nombre: task (web-extractor | normalize), cron de EventBridge y comando."
+  description = "Schedules por nombre: task (web-extractor | normalize | crm-sync), cron de EventBridge y comando."
   type = map(object({
     task    = string
     cron    = string
@@ -67,7 +67,12 @@ variable "schedules" {
   }))
 
   validation {
-    condition     = alltrue([for s in values(var.schedules) : contains(["web-extractor", "normalize"], s.task)])
-    error_message = "task debe ser 'web-extractor' o 'normalize'."
+    condition     = alltrue([for s in values(var.schedules) : contains(["web-extractor", "normalize", "crm-sync"], s.task)])
+    error_message = "task debe ser 'web-extractor', 'normalize' o 'crm-sync'."
   }
+}
+
+variable "hubspot_default_owner_id" {
+  description = "Owner de HubSpot asignado a los contactos que crea crm-sync."
+  type        = string
 }

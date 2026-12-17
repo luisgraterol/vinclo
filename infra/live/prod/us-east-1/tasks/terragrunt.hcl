@@ -87,6 +87,9 @@ inputs = {
   security_group_id      = dependency.network.outputs.tasks_security_group_id
   oidc_provider_arn      = dependency.github_oidc.outputs.oidc_provider_arn
 
+  # Rafael Graterol: dueño de los contactos que crea crm-sync.
+  hubspot_default_owner_id = "166705723"
+
   # Para agregar un job nuevo: una línea aquí. El módulo envuelve cron en cron(...).
   # Ordered by time so each job's inputs exist before it runs: raw sources first, then the
   # county enrichment that reads DBPR, then normalize. Sunbiz is heavy and only enriches names.
@@ -96,5 +99,6 @@ inputs = {
     sunbiz-fl             = { task = "web-extractor", cron = "0 5 ? * MON *", command = ["web-extractor", "--job", "sunbiz-fl"] }
     miami-dade-parcels    = { task = "web-extractor", cron = "0 7 ? * MON *", command = ["web-extractor", "--job", "miami-dade-parcels"] }
     leads                 = { task = "normalize", cron = "0 10 ? * MON *", command = ["normalize", "--dataset", "leads"] }
+    crm-sync-leads        = { task = "crm-sync", cron = "0 11 ? * MON *", command = ["crm-sync", "--dataset", "leads"] }
   }
 }

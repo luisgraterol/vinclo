@@ -1,15 +1,20 @@
-"""`leads` dataset: A1 owner outreach list for Miami and Nashville, in HubSpot columns.
+"""`leads` dataset: A1 owner outreach list for Miami and Nashville, ready for HubSpot.
 
 Miami is built by joining DBPR vacation-rental licenses (the short-term-rental signal) to the
 Miami-Dade parcel roll (the real owner, mailing address, bed/bath counts, land use), unit by unit.
-Grouping by the county owner means each individual condo owner becomes their own lead even when a
-resort operator holds the license. Nashville still comes straight from the permit roll.
+Nashville comes straight from the permit roll.
+
+HubSpot's configuration takes precedence: every column is a HubSpot contact property (internal
+name) and every enumeration value is one of that property's internal option values, so the
+`crm-sync` task loads the file as-is. One row per owner (a HubSpot contact), keyed by
+`vinclo_lead_key`; the owner's units are listed in `vinclo_property`.
 
 Rule from the spec: never invent a value. A field we cannot source is left empty.
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections import defaultdict
 from collections.abc import Iterable
@@ -25,33 +30,41 @@ from tasks.normalize.registry import register
 
 log = logging.getLogger(__name__)
 
-# HubSpot columns, in the order of the "Lista de leads para outreach" spec.
-# "Owner name (source)" is not a HubSpot field: it is the raw owner string for manual review,
-# dropped at import time.
+# HubSpot contact properties (internal names). Enumeration values below are HubSpot's internal
+# option values: change them only after changing the property in HubSpot.
 COLUMNS = [
-    "First name",
-    "Last name",
-    "Entity",
-    "Email",
-    "Phone",
-    "Mailing address",
-    "Market",
-    "Property",
-    "Bedrooms",
-    "Bathrooms",
-    "Airbnb listing link",
-    "Units owned",
-    "Lives far?",
-    "Current management",
-    "Licence signal",
-    "Ownership check",
-    "Language",
-    "Tier",
-    "Lead source detail",
-    "Source URLs",
-    "Date added",
-    "Owner name (source)",
+    "vinclo_lead_key",
+    "firstname",
+    "lastname",
+    "company",
+    "phone",
+    "address",
+    "city",
+    "state",
+    "zip",
+    "vinclo_market",
+    "vinclo_property",
+    "vinclo_units_owned",
+    "vinclo_lives_far",
+    "vinclo_licence_signal",
+    "vinclo_ownership_check",
+    "vinclo_tier",
+    "vinclo_language",
+    "vinclo_lead_source_detail",
+    "vinclo_source_urls",
+    "vinclo_owner_of_record",
+    "vinclo_last_seen",
+    "contact_source",
+    "vinclo_contact_type",
 ]
+
+SELF_LICENSED = "self_licensed"
+LICENSED_TO_ANOTHER = "licensed_to_another_party"
+VERIFIED, MISMATCH, UNVERIFIABLE = "verified", "mismatch", "unverifiable"
+TIER_A, TIER_B = "a", "b"
+COLD_LIST = "cold_list"
+CONTACT_TYPE_OWNER = "Owner"
+KEY_PREFIX = {"miami": "mia", "nashville": "nsh"}
 
 MAX_UNITS = 5  # spec: drop owners with more than 5 units
 DBPR_VACATION_RENTAL_TYPES = {"2006", "2007"}
@@ -85,12 +98,55 @@ def owner_key(name: str) -> str:
     return entity_key(name) if looks_like_entity(name) else " ".join(name.upper().split())
 
 
+# County/permit-roll tokens that are not part of a person's name (life estate, joint tenancy,
+# trustee and estate markers).
+_NAME_NOISE = {"LE", "JTRS", "JTWROS", "TRS", "TR", "EST", "ETAL"}
+
+
+def _is_initial(token: str) -> bool:
+    return len(token.rstrip(".")) == 1
+
+
 def split_person(name: str) -> tuple[str, str]:
-    """Conservative first/last split; blanks when the format is ambiguous (never guess)."""
-    tokens = [t for t in name.replace(",", " ").split() if t]
-    if len(tokens) == 2 and not any(c.isdigit() for c in name):
+    """Conservative first/last split; blanks when the format is ambiguous (never guess).
+
+    Only the first owner is used: anything after "&" (a spouse or co-owner) is dropped.
+    Accepted formats:
+      "LAST, FIRST [MIDDLE]"            (Nashville permit roll)
+      "FIRST LAST" / "FIRST M LAST"     (Miami-Dade, optional middle initial)
+      "FIRST M LAST1 LAST2"             (two surnames after a middle initial)
+    """
+    if any(c.isdigit() for c in name):
+        return "", ""
+    first_owner = name.upper().split("&")[0]
+    if "," in first_owner:
+        last_part, _, first_part = first_owner.partition(",")
+        last = [t for t in last_part.split() if t not in _NAME_NOISE]
+        given = [t for t in first_part.split() if t not in _NAME_NOISE]
+        if last and given and not _is_initial(given[0]):
+            return given[0].title(), " ".join(last).title()
+        return "", ""
+    tokens = [t for t in first_owner.split() if t not in _NAME_NOISE]
+    if len(tokens) == 2:
         return tokens[0].title(), tokens[1].title()
+    if len(tokens) in (3, 4) and _is_initial(tokens[1]):
+        return tokens[0].title(), " ".join(tokens[2:]).title()
     return "", ""
+
+
+def lead_key(market: str, owner: str, mailing_street: str, mailing_zip: str) -> str:
+    """Stable HubSpot id for an owner (`vinclo_lead_key`).
+
+    Entities are identified by their normalized name (unique in the state registry). People
+    also need their mailing address, so two owners who share a name stay two contacts. The
+    property address is left out on purpose: an owner with several units is one contact.
+    """
+    if looks_like_entity(owner):
+        identity = f"E|{entity_key(owner)}"
+    else:
+        identity = f"P|{owner_key(owner)}|{norm_street(mailing_street)}|{mailing_zip[:5]}"
+    digest = hashlib.sha1(f"{market}|{identity}".encode()).hexdigest()[:16]
+    return f"{KEY_PREFIX[market]}-{digest}"
 
 
 def _load(upstream: Storage, job: str, run_date: date) -> list[dict]:
@@ -105,8 +161,84 @@ def _parse_mmddyyyy(value: str) -> date | None:
         return None
 
 
-def _blank_row() -> dict[str, str]:
-    return dict.fromkeys(COLUMNS, "")
+@dataclass
+class Unit:
+    """One short-term-rental property of an owner."""
+
+    address: str  # street with unit, city, state, zip
+    bedrooms: str = ""
+    bathrooms: str = ""
+    phone: str = ""
+    licensed_to_another: bool = False
+    lives_far: bool = False
+    source_urls: tuple[str, ...] = ()
+    ref: str = ""  # public record id: "Folio 0232..." or "Permit 2021..."
+
+    def line(self) -> str:
+        rooms = ""
+        if self.bedrooms or self.bathrooms:
+            rooms = f" ({self.bedrooms or '?'} bd / {self.bathrooms or '?'} ba)"
+        return self.address + rooms + (f" · {self.ref}" if self.ref else "")
+
+
+@dataclass
+class Owner:
+    market: str
+    name: str
+    mailing_street: str
+    mailing_city: str
+    mailing_state: str
+    mailing_zip: str
+    source_detail: str
+    units_owned: int = 0  # all their STR units, including ones not listed
+    units: list[Unit] = field(default_factory=list)
+    first: str = ""
+    last: str = ""
+
+
+def owner_row(owner: Owner, run_date: date) -> dict[str, str]:
+    """The HubSpot contact row for one owner."""
+    is_entity = looks_like_entity(owner.name)
+    phone = first_phone(*(u.phone for u in owner.units))
+    if owner.market == "nashville":
+        ownership = UNVERIFIABLE  # the permit roll is the only source: nothing to compare
+    else:
+        ownership = MISMATCH if any(u.licensed_to_another for u in owner.units) else VERIFIED
+    urls = list(dict.fromkeys(url for u in owner.units for url in u.source_urls if url))
+    row = dict.fromkeys(COLUMNS, "")
+    row.update(
+        {
+            "vinclo_lead_key": lead_key(
+                owner.market, owner.name, owner.mailing_street, owner.mailing_zip
+            ),
+            "firstname": owner.first,
+            "lastname": owner.last,
+            "company": owner.name if is_entity else "",
+            "phone": phone,
+            "address": owner.mailing_street,
+            "city": owner.mailing_city,
+            "state": owner.mailing_state,
+            "zip": owner.mailing_zip,
+            "vinclo_market": owner.market,
+            "vinclo_property": "; ".join(u.line() for u in owner.units),
+            "vinclo_units_owned": str(owner.units_owned),
+            "vinclo_lives_far": "true" if any(u.lives_far for u in owner.units) else "false",
+            "vinclo_licence_signal": (
+                LICENSED_TO_ANOTHER
+                if any(u.licensed_to_another for u in owner.units)
+                else SELF_LICENSED
+            ),
+            "vinclo_ownership_check": ownership,
+            "vinclo_tier": TIER_A if phone else TIER_B,
+            "vinclo_lead_source_detail": owner.source_detail,
+            "vinclo_source_urls": "\n".join(urls),
+            "vinclo_owner_of_record": owner.name,
+            "vinclo_last_seen": run_date.isoformat(),
+            "contact_source": COLD_LIST,
+            "vinclo_contact_type": CONTACT_TYPE_OWNER,
+        }
+    )
+    return row
 
 
 # --------------------------------------------------------------------------- Miami
@@ -117,12 +249,14 @@ class Parcel:
     folio: str
     owner: str
     site_address: str
+    site_unit: str
     site_city: str
     site_state: str
     site_zip: str
-    mailing_address: str
+    mailing_street: str
     mailing_city: str
     mailing_state: str
+    mailing_zip: str
     bedrooms: str
     bathrooms: str
     dor_desc: str
@@ -146,18 +280,14 @@ def index_parcels(records: Iterable[dict]) -> dict[tuple[str, str], Parcel]:
                 folio=a.get("FOLIO") or "",
                 owner=clean(a.get("TRUE_OWNER1")),
                 site_address=clean(a.get("TRUE_SITE_ADDR_NO_UNIT")),
+                site_unit=clean(a.get("TRUE_SITE_UNIT")),
                 site_city=clean(a.get("TRUE_SITE_CITY")),
                 site_state="FL",
                 site_zip=clean(a.get("TRUE_SITE_ZIP_CODE"))[:5],
-                mailing_address=clean(
-                    a.get("TRUE_MAILING_ADDR1"),
-                    a.get("TRUE_MAILING_ADDR2"),
-                    a.get("TRUE_MAILING_CITY"),
-                    a.get("TRUE_MAILING_STATE"),
-                    a.get("TRUE_MAILING_ZIP_CODE"),
-                ),
+                mailing_street=clean(a.get("TRUE_MAILING_ADDR1"), a.get("TRUE_MAILING_ADDR2")),
                 mailing_city=clean(a.get("TRUE_MAILING_CITY")),
                 mailing_state=clean(a.get("TRUE_MAILING_STATE")),
+                mailing_zip=clean(a.get("TRUE_MAILING_ZIP_CODE"))[:5],
                 bedrooms=str(a["BEDROOM_COUNT"]) if a.get("BEDROOM_COUNT") else "",
                 bathrooms=str(int(full) + int(half)) if (full or half) else "",
                 dor_desc=clean(a.get("DOR_DESC")),
@@ -179,22 +309,15 @@ def index_officers(records: Iterable[dict]) -> dict[str, dict]:
     return officers
 
 
-@dataclass
-class MiamiLead:
-    parcel: Parcel
-    licensee: str
-    phone: str
-    owner_occupied_license: bool  # licensee differs from county owner
-
-
 def miami_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
     parcels = index_parcels(_load(upstream, "miami-dade-parcels", run_date))
     officers = index_officers(_load(upstream, "sunbiz-fl", run_date))
     dbpr = _load(upstream, "dbpr-fl-lodging", run_date)
     log.info("miami: %d parcels indexed, %d officer records", len(parcels), len(officers))
 
-    # Match each DBPR license to a county parcel; collect per county owner.
-    by_owner: dict[str, list[MiamiLead]] = defaultdict(list)
+    # Match each DBPR license to a county parcel; one Owner per lead key, one Unit per folio.
+    owners: dict[str, Owner] = {}
+    folios: dict[str, dict[str, Unit]] = defaultdict(dict)
     matched = 0
     for record in dbpr:
         row = record["data"]
@@ -213,100 +336,56 @@ def miami_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
         if parcel is None or not parcel.owner:
             continue  # no confident county match -> excluded from the curated list
         matched += 1
-        licensee = clean(row.get("Licensee Name"))
-        by_owner[parcel.folio and owner_key(parcel.owner)].append(
-            MiamiLead(
-                parcel=parcel,
-                licensee=licensee,
-                phone=first_phone(
-                    row.get("Primary Phone Number"), row.get("Secondary Phone Number")
-                ),
-                owner_occupied_license=owner_key(licensee) != owner_key(parcel.owner),
+        p = parcel
+        key = lead_key("miami", p.owner, p.mailing_street, p.mailing_zip)
+        if key not in owners:
+            owners[key] = Owner(
+                market="miami",
+                name=p.owner,
+                mailing_street=p.mailing_street,
+                mailing_city=p.mailing_city,
+                mailing_state=p.mailing_state,
+                mailing_zip=p.mailing_zip,
+                source_detail="DBPR Miami-Dade + county parcel",
             )
+        if p.folio in folios[key]:
+            continue  # the same unit licensed twice
+        licensee = clean(row.get("Licensee Name"))
+        site = clean(p.site_address, f"UNIT {p.site_unit}" if p.site_unit else "")
+        folios[key][p.folio] = Unit(
+            address=f"{site}, {clean(p.site_city, p.site_state, p.site_zip)}",
+            bedrooms=p.bedrooms,
+            bathrooms=p.bathrooms,
+            phone=first_phone(row.get("Primary Phone Number"), row.get("Secondary Phone Number")),
+            licensed_to_another=owner_key(licensee) != owner_key(p.owner),
+            lives_far=bool(p.mailing_city) and norm_city(p.mailing_city) != norm_city(p.site_city),
+            source_urls=(DBPR_FILE_URL, p.source_url),
+            ref=f"Folio {p.folio}" if p.folio else "",
         )
     log.info("miami: %d of %d DBPR records matched a county parcel", matched, len(dbpr))
 
     rows: list[dict[str, str]] = []
-    for leads in by_owner.values():
-        # Distinct properties this owner holds in the STR set.
-        folios = {lead.parcel.folio for lead in leads}
-        if len(folios) > MAX_UNITS:
+    for key, owner in owners.items():
+        units = list(folios[key].values())
+        if len(units) > MAX_UNITS:
             continue  # operator / large holder, per spec
-        emitted: set[str] = set()
-        for lead in leads:
-            p = lead.parcel
-            if p.folio in emitted:
-                continue
-            emitted.add(p.folio)
-            rows.append(_miami_row(lead, len(folios), officers, run_date))
+        owner.units, owner.units_owned = units, len(units)
+        if looks_like_entity(owner.name):
+            officer = officers.get(entity_key(owner.name))
+            if officer:
+                owner.first, owner.last = split_person(officer.get("name", ""))
+        else:
+            owner.first, owner.last = split_person(owner.name)
+        rows.append(owner_row(owner, run_date))
     return rows
-
-
-def _miami_row(lead: MiamiLead, units: int, officers: dict[str, dict], run_date: date) -> dict:
-    p = lead.parcel
-    lives_far = norm_city(p.mailing_city) != norm_city(p.site_city) and bool(p.mailing_city)
-    is_entity = looks_like_entity(p.owner)
-    first = last = ""
-    if is_entity:
-        officer = officers.get(entity_key(p.owner))
-        if officer:
-            first, last = split_person(officer.get("name", ""))
-    else:
-        first, last = split_person(p.owner)
-    row = _blank_row()
-    row.update(
-        {
-            "First name": first,
-            "Last name": last,
-            "Entity": p.owner if is_entity else "",
-            "Phone": lead.phone,
-            "Mailing address": p.mailing_address,
-            "Market": "miami",
-            "Property": clean(p.site_address, p.site_city, p.site_state, p.site_zip),
-            "Bedrooms": p.bedrooms,
-            "Bathrooms": p.bathrooms,
-            "Units owned": str(units),
-            "Lives far?": "Yes" if lives_far else "No",
-            "Current management": "Operator-licensed" if lead.owner_occupied_license else "",
-            "Licence signal": (
-                "Licensed to another party" if lead.owner_occupied_license else "Self-licensed"
-            ),
-            "Ownership check": "Differs" if lead.owner_occupied_license else "Matches",
-            "Tier": "A" if lead.phone else "B",
-            "Lead source detail": "DBPR Miami-Dade + county parcel",
-            "Source URLs": f"{DBPR_FILE_URL} ; {p.source_url}",
-            "Date added": run_date.isoformat(),
-            "Owner name (source)": p.owner,
-        }
-    )
-    return row
 
 
 # --------------------------------------------------------------------------- Nashville
 
 
-@dataclass
-class NashProperty:
-    owner: str
-    address: str
-    city: str
-    state: str
-    zip: str
-    mailing_address: str
-    mailing_city: str
-    mailing_state: str
-    source_url: str
-    owner_occupied: bool
-
-
-@dataclass
-class NashOwner:
-    name: str = ""
-    properties: list[NashProperty] = field(default_factory=list)
-
-
 def nashville_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
-    owners: dict[str, NashOwner] = defaultdict(NashOwner)
+    owners: dict[str, Owner] = {}
+    permits: dict[str, list[Unit]] = defaultdict(list)
     for record in _load(upstream, "nashville-str-permits", run_date):
         row = record["data"]
         if row.get("Permit_Status") != "ISSUED":
@@ -314,64 +393,52 @@ def nashville_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
         expiration_ms = row.get("Expiration_Date")
         if expiration_ms and datetime.fromtimestamp(expiration_ms / 1000, UTC).date() < run_date:
             continue
-        owner = clean(row.get("Permit_Owner_Name"))
-        if not owner:
+        name = clean(row.get("Permit_Owner_Name"))
+        if not name:
             continue
-        prop = NashProperty(
-            owner=owner,
-            address=clean(row.get("Address")),
-            city=clean(row.get("City")),
-            state=clean(row.get("State")),
-            zip=clean(row.get("ZIP"))[:5],
-            mailing_address=clean(
-                row.get("Permit_Owner_Addr1"),
-                row.get("Permit_Owner_Addr2"),
-                row.get("Permit_Owner_Addr3"),
-                row.get("Permit_Owner_City"),
-                row.get("Permit_Owner_State"),
-                row.get("Permit_Owner_Zip"),
-            ),
-            mailing_city=clean(row.get("Permit_Owner_City")),
-            mailing_state=clean(row.get("Permit_Owner_State")),
-            source_url=record["source_url"],
-            owner_occupied=row.get("Permit_SubType") == NASHVILLE_OWNER_OCCUPIED,
+        mailing_street = clean(
+            row.get("Permit_Owner_Addr1"),
+            row.get("Permit_Owner_Addr2"),
+            row.get("Permit_Owner_Addr3"),
         )
-        bucket = owners[owner_key(owner)]
-        bucket.name = bucket.name or owner
-        bucket.properties.append(prop)
+        mailing_zip = clean(row.get("Permit_Owner_Zip"))[:5]
+        key = lead_key("nashville", name, mailing_street, mailing_zip)
+        if key not in owners:
+            owners[key] = Owner(
+                market="nashville",
+                name=name,
+                mailing_street=mailing_street,
+                mailing_city=clean(row.get("Permit_Owner_City")),
+                mailing_state=clean(row.get("Permit_Owner_State")),
+                mailing_zip=mailing_zip,
+                source_detail="Nashville STR permit roll",
+            )
+        mailing_city = clean(row.get("Permit_Owner_City"))
+        owner_occupied = row.get("Permit_SubType") == NASHVILLE_OWNER_OCCUPIED
+        permits[key].append(
+            Unit(
+                address=f"{clean(row.get('Address'))}, "
+                f"{clean(row.get('City'), row.get('State'), clean(row.get('ZIP'))[:5])}",
+                lives_far=not owner_occupied
+                and bool(mailing_city)
+                and norm_city(mailing_city) != norm_city(row.get("City")),
+                source_urls=(record["source_url"],),
+                ref=f"Permit {row['Permit__']}" if row.get("Permit__") else "",
+            )
+        )
 
     rows: list[dict[str, str]] = []
-    for owner in owners.values():
-        if len(owner.properties) > MAX_UNITS:
+    for key, owner in owners.items():
+        units = permits[key]
+        if len(units) > MAX_UNITS:
             continue
-        for prop in owner.properties:
-            lives_far = not prop.owner_occupied and (
-                norm_city(prop.mailing_city) != norm_city(prop.city) and bool(prop.mailing_city)
-            )
-            if not lives_far:
-                continue  # spec: drop owners who live near the property
-            is_entity = looks_like_entity(owner.name)
-            first, last = ("", "") if is_entity else split_person(owner.name)
-            row = _blank_row()
-            row.update(
-                {
-                    "First name": first,
-                    "Last name": last,
-                    "Entity": owner.name if is_entity else "",
-                    "Mailing address": prop.mailing_address,
-                    "Market": "nashville",
-                    "Property": clean(prop.address, prop.city, prop.state, prop.zip),
-                    "Units owned": str(len(owner.properties)),
-                    "Lives far?": "Yes",
-                    "Licence signal": "Self-licensed",
-                    "Tier": "B",
-                    "Lead source detail": "Nashville STR permit roll",
-                    "Source URLs": prop.source_url,
-                    "Date added": run_date.isoformat(),
-                    "Owner name (source)": owner.name,
-                }
-            )
-            rows.append(row)
+        far = [u for u in units if u.lives_far]
+        if not far:
+            continue  # spec: drop owners who live near their properties
+        owner.units, owner.units_owned = far, len(units)
+        if not looks_like_entity(owner.name):
+            owner.first, owner.last = split_person(owner.name)
+        rows.append(owner_row(owner, run_date))
     return rows
 
 
@@ -381,6 +448,6 @@ def nashville_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
 @register("leads")
 def build(upstream: Storage, run_date: date) -> tuple[list[str], list[dict[str, str]]]:
     rows = miami_leads(upstream, run_date) + nashville_leads(upstream, run_date)
-    rows.sort(key=lambda r: (r["Market"], r["Tier"], r["Owner name (source)"], r["Property"]))
-    log.info("leads: %d rows", len(rows))
+    rows.sort(key=lambda r: (r["vinclo_market"], r["vinclo_tier"], r["vinclo_owner_of_record"]))
+    log.info("leads: %d owners", len(rows))
     return COLUMNS, rows
