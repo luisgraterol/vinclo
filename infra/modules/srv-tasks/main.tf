@@ -45,6 +45,29 @@ data "aws_iam_policy_document" "crm_sync" {
   }
 }
 
+# Lee los exports de leads, consulta Tracerfy y escribe: el teléfono en el export de leads,
+# la caché de teléfonos y la hoja de llamadas (call sheet) de Rafael.
+data "aws_iam_policy_document" "phone_enrich" {
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${local.downstream_arn}/exports/*", "${local.downstream_arn}/enrichment/*"]
+  }
+
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = [local.downstream_arn]
+  }
+
+  statement {
+    actions = ["s3:PutObject"]
+    resources = [
+      "${local.downstream_arn}/exports/leads/*",
+      "${local.downstream_arn}/exports/callsheet/*",
+      "${local.downstream_arn}/enrichment/*",
+    ]
+  }
+}
+
 # Service Key de HubSpot (Development > Keys > Service keys). Terraform crea el parámetro con un
 # valor de relleno y nunca lo vuelve a tocar: la key real se carga a mano con
 #   aws ssm put-parameter --name /vinclo/crm-sync/hubspot-token --type SecureString --overwrite --value ...
@@ -57,6 +80,19 @@ import {
 
 resource "aws_ssm_parameter" "hubspot_token" {
   name  = "/vinclo/crm-sync/hubspot-token"
+  type  = "SecureString"
+  value = "set-me"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+# Token de la API de Tracerfy (dashboard > API). Mismo esquema que el de HubSpot: Terraform crea
+# el parámetro con un valor de relleno y la key real se carga a mano:
+#   aws ssm put-parameter --name /vinclo/phone-enrich/tracerfy-token --type SecureString --overwrite --value ...
+resource "aws_ssm_parameter" "tracerfy_token" {
+  name  = "/vinclo/phone-enrich/tracerfy-token"
   type  = "SecureString"
   value = "set-me"
 
@@ -123,11 +159,34 @@ module "crm_sync" {
   }
 }
 
+# Solo espera red (API de Tracerfy) y procesa CSVs chicos.
+module "phone_enrich" {
+  source = "../ecs-task"
+
+  family           = "phone-enrich"
+  image            = var.image
+  cpu              = 256
+  memory           = 512
+  command          = ["phone-enrich", "--help"]
+  log_group_name   = var.log_group_name
+  region           = var.region
+  task_policy_json = data.aws_iam_policy_document.phone_enrich.json
+
+  environment = {
+    DOWNSTREAM_URI = "s3://${var.downstream_bucket}"
+  }
+
+  secrets = {
+    TRACERFY_TOKEN = aws_ssm_parameter.tracerfy_token.arn
+  }
+}
+
 locals {
   task_definition_arns = {
     "web-extractor" = module.web_extractor.task_definition_arn
     "normalize"     = module.normalize.task_definition_arn
     "crm-sync"      = module.crm_sync.task_definition_arn
+    "phone-enrich"  = module.phone_enrich.task_definition_arn
   }
 
   task_role_arns = [
@@ -137,6 +196,8 @@ locals {
     module.normalize.execution_role_arn,
     module.crm_sync.task_role_arn,
     module.crm_sync.execution_role_arn,
+    module.phone_enrich.task_role_arn,
+    module.phone_enrich.execution_role_arn,
   ]
 }
 
@@ -232,6 +293,7 @@ data "aws_iam_policy_document" "gha_srv" {
       "${module.web_extractor.task_definition_arn_without_revision}:*",
       "${module.normalize.task_definition_arn_without_revision}:*",
       "${module.crm_sync.task_definition_arn_without_revision}:*",
+      "${module.phone_enrich.task_definition_arn_without_revision}:*",
     ]
   }
 
