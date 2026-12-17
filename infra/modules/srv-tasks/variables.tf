@@ -68,8 +68,9 @@ variable "pipeline" {
     stages = list(object({
       name = string
       steps = map(object({
-        task    = string
-        command = list(string)
+        task          = string
+        command       = list(string)
+        allow_failure = optional(bool, false)
       }))
     }))
   })

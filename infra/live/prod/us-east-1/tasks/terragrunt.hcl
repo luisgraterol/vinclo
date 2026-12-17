@@ -102,7 +102,10 @@ inputs = {
       {
         name = "Extract"
         steps = {
-          dbpr-fl-lodging       = { task = "web-extractor", command = ["web-extractor", "--job", "dbpr-fl-lodging"] }
+          # allow_failure: DBPR puso un desafío de Cloudflare a la descarga (403 desde 2026-11-28).
+          # Mientras se resuelve, su falla no detiene el pipeline: parcelas y normalize usan la
+          # última extracción buena. La tarea fallida igual avisa por correo.
+          dbpr-fl-lodging       = { task = "web-extractor", command = ["web-extractor", "--job", "dbpr-fl-lodging"], allow_failure = true }
           nashville-str-permits = { task = "web-extractor", command = ["web-extractor", "--job", "nashville-str-permits"] }
         }
       },

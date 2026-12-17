@@ -149,9 +149,20 @@ def lead_key(market: str, owner: str, mailing_street: str, mailing_zip: str) -> 
     return f"{KEY_PREFIX[market]}-{digest}"
 
 
+STALE_AFTER_DAYS = 7
+
+
 def _load(upstream: Storage, job: str, run_date: date) -> list[dict]:
     key = latest_raw_key(upstream, job, run_date)
-    return list(read_records(upstream, key)) if key else []
+    if not key:
+        log.warning("%s: no extraction on or before %s", job, run_date)
+        return []
+    extracted = date.fromisoformat(key.split("/date=")[1][:10])
+    age = (run_date - extracted).days
+    if age > STALE_AFTER_DAYS:
+        # Happens when a source fails and the pipeline lets it (allow_failure).
+        log.warning("%s: using the extraction of %s (%d days old)", job, extracted, age)
+    return list(read_records(upstream, key))
 
 
 def _parse_mmddyyyy(value: str) -> date | None:

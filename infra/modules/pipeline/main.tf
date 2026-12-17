@@ -25,8 +25,8 @@ locals {
         Branches = [
           for step_name, step in stage.steps : {
             StartAt = step_name
-            States = {
-              (step_name) = {
+            States = merge({
+              (step_name) = merge({
                 Type     = "Task"
                 Resource = "arn:aws:states:::ecs:runTask.sync"
                 Parameters = {
@@ -47,8 +47,21 @@ locals {
                 }]
                 ResultPath = null
                 End        = true
+                }, step.allow_failure ? {
+                # Paso opcional: tras el reintento, la falla se registra y la rama termina bien.
+                Catch = [{
+                  ErrorEquals = ["States.ALL"]
+                  ResultPath  = null
+                  Next        = "${step_name}-failed-continue"
+                }]
+              } : {})
+              }, step.allow_failure ? {
+              "${step_name}-failed-continue" = {
+                Type    = "Pass"
+                Comment = "${step_name} falló; se sigue con su última extracción buena."
+                End     = true
               }
-            }
+            } : {})
           }
         ]
         ResultPath = null

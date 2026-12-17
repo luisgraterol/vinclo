@@ -56,6 +56,8 @@ Extract (dbpr-fl-lodging ∥ nashville-str-permits) → Enrich-Parcels (miami-da
 - Los pasos de una etapa corren en paralelo; la etapa siguiente arranca solo si todos terminaron bien.
 - Cada paso se reintenta una vez. Si vuelve a fallar, el pipeline se detiene (nada llega a HubSpot)
   y llega un correo al topic de alertas.
+- Excepción: un paso con `allow_failure = true` no detiene el pipeline; los pasos siguientes usan la
+  última extracción buena de ese job (hoy solo `dbpr-fl-lodging`). La tarea fallida igual avisa.
 - El historial de cada corrida (qué paso falló, cuánto tardó) está en la consola de Step Functions.
 - Para correrlo a mano: workflow `srv` → `task = pipeline`.
 
