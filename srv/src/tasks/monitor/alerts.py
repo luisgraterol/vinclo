@@ -21,13 +21,14 @@ def _enc(value: str) -> str:
     return quote(value, safe="").replace("%", "$25")
 
 
-def logs_url(region: str, log_group: str, stream_filter: str | None = None) -> str:
+def logs_url(region: str, log_group: str, stream: str | None = None) -> str:
+    """Console link to a log group, or to one exact log stream when `stream` is given."""
     url = (
         f"https://{region}.console.aws.amazon.com/cloudwatch/home?region={region}"
         f"#logsV2:log-groups/log-group/{_enc(log_group)}"
     )
-    if stream_filter:
-        url += f"/log-events$3FlogStreamNameFilter$3D{_enc(stream_filter)}"
+    if stream:
+        url += f"/log-events/{_enc(stream)}"
     return url
 
 
@@ -84,6 +85,9 @@ def _ecs_task_failed(event: dict, region: str, log_group: str) -> dict:
     task_id = d.get("taskArn", "").rsplit("/", 1)[-1]
     family = d.get("taskDefinitionArn", "task").rsplit("/", 1)[-1].split(":")[0]
     containers = d.get("containers") or []
+    # awslogs names the stream "<stream prefix>/<container name>/<task id>", and the prefix is the family.
+    container = next((c.get("name") for c in containers if c.get("name")), "main")
+    stream = f"{family}/{container}/{task_id}"
     failing = next((c for c in containers if c.get("exitCode") not in (0, None)), None)
     parts = []
     if failing:
@@ -103,7 +107,7 @@ def _ecs_task_failed(event: dict, region: str, log_group: str) -> dict:
         severity=CRITICAL,
         title=f"{family} task failed",
         detail=" · ".join(parts),
-        links=[{"label": "CloudWatch logs", "url": logs_url(region, log_group, task_id)}],
+        links=[{"label": "CloudWatch logs", "url": logs_url(region, log_group, stream)}],
     )
 
 
