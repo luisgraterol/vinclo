@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime
 
 from tasks.monitor import handler
-from tasks.monitor.alerts import parse_message
+from tasks.monitor.alerts import lead_alert, parse_message
 
 REGION, LOG_GROUP = "us-east-1", "/ecs/vinclo-cluster"
 
@@ -109,3 +109,39 @@ def test_email_lists_links():
         "https://x",
     )
     assert "1 critical" in subject and "L: u" in body and "https://x" in body
+
+
+LEAD = {
+    "type": "new_listing",
+    "requestId": "req-1",
+    "submittedAt": "2026-12-17T14:14:00.000Z",
+    "name": "Maria Gomez",
+    "phone": "+13055550100",
+    "address": "123 Ocean Dr, Miami FL",
+    "listing": {"kind": "rooms", "url": "https://www.airbnb.com/rooms/4821", "input": "x"},
+    "hubspot": {"result": {"contactUrl": "https://app.hubspot.com/contacts/1/record/0-1/9"}},
+}
+
+
+def test_lead_alert_has_name_address_and_both_links():
+    a = lead_alert(LEAD)
+    assert a["kind"] == "lead" and a["severity"] == "info"
+    assert a["title"] == "Maria Gomez shared their Airbnb listing"
+    assert a["detail"] == "123 Ocean Dr, Miami FL"
+    assert [link["label"] for link in a["links"]] == ["Airbnb", "HubSpot"]
+    assert a["id"] == "req-1" and a["ts"] == "2026-12-17T14:14:00Z"
+    assert "phone" not in json.dumps(a) and "3055550100" not in json.dumps(a)
+
+
+def test_lead_alert_without_name_url_or_hubspot():
+    a = lead_alert(
+        {
+            **LEAD,
+            "name": None,
+            "address": None,
+            "hubspot": None,
+            "listing": {"kind": "name", "url": None, "input": "Sunny Loft"},
+        }
+    )
+    assert a["title"] == "A lead shared a listing name"
+    assert a["detail"] == "Sunny Loft" and a["links"] == []

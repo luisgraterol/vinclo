@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 import boto3
 from botocore.exceptions import ClientError
 
-from .alerts import CRITICAL, parse_message
+from .alerts import CRITICAL, lead_alert, parse_message
 
 log = logging.getLogger()
 log.setLevel(logging.INFO)
@@ -39,17 +39,22 @@ def item_from_alert(alert: dict) -> dict:
     }
 
 
+def _alerts_from_event(event: dict) -> list[dict]:
+    if event.get("type") == "new_listing":  # invoked directly by the Earnings Gap intake
+        return [lead_alert(event)]
+    found = (
+        parse_message(r["Sns"]["Message"], os.environ["REGION"], os.environ["ECS_LOG_GROUP"])
+        for r in event.get("Records", [])
+    )
+    return [a for a in found if a is not None]
+
+
 def ingest(event, context):
     table = _table()
     stored = 0
-    for record in event.get("Records", []):
-        alert = parse_message(
-            record["Sns"]["Message"], os.environ["REGION"], os.environ["ECS_LOG_GROUP"]
-        )
-        if alert is None:
-            continue
+    for alert in _alerts_from_event(event):
         try:
-            # The key is derived from the event, so an SNS retry does not create a duplicate.
+            # The key is derived from the event, so a retry does not create a duplicate.
             table.put_item(
                 Item=item_from_alert(alert), ConditionExpression="attribute_not_exists(pk)"
             )

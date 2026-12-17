@@ -162,8 +162,13 @@ data "aws_iam_policy_document" "sfn" {
   }
 
   statement {
-    actions   = ["lambda:InvokeFunction"]
-    resources = [aws_lambda_function.hubspot.arn, "${aws_lambda_function.hubspot.arn}:*"]
+    actions = ["lambda:InvokeFunction"]
+    resources = [
+      aws_lambda_function.hubspot.arn,
+      "${aws_lambda_function.hubspot.arn}:*",
+      var.monitor_ingest_lambda_arn,
+      "${var.monitor_ingest_lambda_arn}:*",
+    ]
   }
 
   # Entrega de logs de Step Functions (estas acciones no admiten recursos específicos)
@@ -204,6 +209,7 @@ resource "aws_sfn_state_machine" "intake" {
     new_listing_template = aws_ses_template.new_listing.name
     failed_template      = aws_ses_template.hubspot_failed.name
     lambda_arn           = aws_lambda_function.hubspot.arn
+    monitor_lambda_arn   = var.monitor_ingest_lambda_arn
   })
 
   logging_configuration {

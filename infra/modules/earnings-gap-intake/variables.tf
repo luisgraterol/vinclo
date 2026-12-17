@@ -66,3 +66,8 @@ variable "log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "monitor_ingest_lambda_arn" {
+  description = "ARN de la Lambda monitor-ingest (admin-monitor); registra cada lead como alerta en el admin."
+  type        = string
+}
