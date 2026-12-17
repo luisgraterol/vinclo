@@ -1,0 +1,19 @@
+HubSpot falló tras los reintentos (Earnings Gap)
+
+El listing llegó pero no se pudo cargar en HubSpot. Hay que crearlo a mano.
+
+Listing: {{#if listing.url}}{{listing.url}}{{else}}{{listing.input}}{{/if}}
+Nombre: {{#if name}}{{name}}{{else}}(no indicado){{/if}}
+Teléfono: {{phone}} (tel:{{phone}})
+Prefiere: {{#if contactPreference}}{{contactPreference}}{{else}}cualquiera{{/if}}
+WhatsApp: https://api.whatsapp.com/send?phone={{phone}}
+{{#if address}}Dirección: {{address}}
+{{/if}}{{#if ref}}Contacto (ref): {{ref}}${hubspot_link_text}
+{{/if}}Idioma: {{lang}}
+Consentimiento: {{consent.version}}
+
+Error: {{error.Error}}
+Causa: {{error.Cause}}
+Ejecución: {{meta.executionUrl}}
+
+Request {{requestId}} - {{submittedAt}}
