@@ -16,12 +16,8 @@ resource "aws_sns_topic" "alerts" {
   name = "${var.cluster_name}-alerts"
 }
 
-# El correo debe confirmarse haciendo clic en el mensaje de AWS
-resource "aws_sns_topic_subscription" "email" {
-  topic_arn = aws_sns_topic.alerts.arn
-  protocol  = "email"
-  endpoint  = var.alert_email
-}
+# Las alertas ya no llegan por correo: el módulo admin-monitor suscribe una Lambda a este topic
+# y las muestra en el admin (con un correo de respaldo si una crítica sigue abierta tras 1 hora).
 
 resource "aws_cloudwatch_event_rule" "task_failed" {
   name        = "${var.cluster_name}-task-failed"
