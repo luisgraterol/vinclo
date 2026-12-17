@@ -158,6 +158,10 @@ module "crm_sync" {
   environment = {
     DOWNSTREAM_URI           = "s3://${var.downstream_bucket}"
     HUBSPOT_DEFAULT_OWNER_ID = var.hubspot_default_owner_id
+    # Publicación del call sheet en Google Sheets (federación desde AWS, sin llave).
+    SHEET_ID               = var.call_sheet_id
+    GOOGLE_AUDIENCE        = var.google_wif_audience
+    GOOGLE_SERVICE_ACCOUNT = var.google_service_account
   }
 
   secrets = {

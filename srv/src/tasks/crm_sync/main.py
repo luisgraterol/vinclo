@@ -80,6 +80,7 @@ def reconcile(
     rows: list[dict[str, str]],
     callsheet: list[dict[str, str]],
     read_props: list[str],
+    held: set[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Read HubSpot back; return (errors, to review).
 
@@ -87,7 +88,7 @@ def reconcile(
     differs from the file, or from the call sheet. The sync should have fixed it.
     To review: call sheet owners the sync cannot keep in step, because they have no contact of
     their own (an older manual contact groups them) or their contact was made by hand with
-    another phone. A person has to look at those.
+    another phone. A person has to look at those. Their keys are added to `held` when given.
     """
     keys = sorted({r[spec.id_property] for r in rows})
     sent = set(keys)
@@ -107,11 +108,46 @@ def reconcile(
         who = sheet[key].get("owner_of_record", key)
         if record is None:
             review.append(f"{who} ({key}): in the call sheet, no contact of its own in HubSpot")
+            held_back = True
         elif created_by_sync(record["properties"], spec):
             continue  # covered above (or a person took over the record)
         elif phone_key(record["properties"].get("phone")) != phone_key(sheet[key]["phone"]):
             review.append(f"{who} ({key}): manual contact with another phone than the call sheet")
+            held_back = True
+        else:
+            held_back = False
+        if held_back and held is not None:
+            held.add(key)
     return errors, review
+
+
+def publish_callsheet(callsheet: list[dict[str, str]], held: set[str], id_property: str) -> int:
+    """Overwrite the call sheet's values in Google Sheets; return how many units were written.
+
+    Only reached once HubSpot matches the file. Owners a person still has to look at are left
+    out, so Rafa never calls a number HubSpot does not carry. Needs SHEET_ID, GOOGLE_AUDIENCE and
+    GOOGLE_SERVICE_ACCOUNT; without them nothing is published.
+    """
+    sheet_id = os.environ.get("SHEET_ID")
+    audience = os.environ.get("GOOGLE_AUDIENCE")
+    account = os.environ.get("GOOGLE_SERVICE_ACCOUNT")
+    if not (sheet_id and audience and account):
+        log.info(
+            "call sheet not published: SHEET_ID / GOOGLE_AUDIENCE / GOOGLE_SERVICE_ACCOUNT unset"
+        )
+        return 0
+    from common.google import SheetsClient, sheets_token
+
+    if not callsheet:
+        log.warning("call sheet is empty: leaving the Google Sheet as it is")
+        return 0
+    rows = [r for r in callsheet if r[id_property] not in held]
+    header = list(callsheet[0].keys())
+    values = [header] + [[r.get(c, "") for c in header] for r in rows]
+    client = SheetsClient(sheets_token(audience, account), sheet_id)
+    client.replace_values(os.environ.get("SHEET_TAB", "Call sheet"), values)
+    log.info("published %d units to the Google Sheet (%d held back)", len(rows), len(held))
+    return len(rows)
 
 
 def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
@@ -195,9 +231,9 @@ def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
 
     client.create(spec.object_type, todo.creates)
     client.update(spec.object_type, todo.updates)
-    errors, review = reconcile(
-        client, spec, rows, read_callsheet(args.downstream, args.dataset), read_props
-    )
+    sheet_rows = read_callsheet(args.downstream, args.dataset)
+    held: set[str] = set()
+    errors, review = reconcile(client, spec, rows, sheet_rows, read_props, held)
     for line in review:
         log.warning("needs a person: %s", line)
     if errors:
@@ -205,7 +241,13 @@ def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
             log.error("out of sync: %s", line)
         log.error("%d records differ from the verified file", len(errors))
         return 3
-    log.info("done: HubSpot matches the file; %d call sheet owners need review", len(review))
+    log.info("HubSpot matches the file; %d call sheet owners need review", len(review))
+    if sheet_rows:
+        try:
+            publish_callsheet(sheet_rows, held, spec.id_property)
+        except Exception as exc:  # the CRM is already in step; surface the failure, do not hide it
+            log.error("could not publish the call sheet: %s", exc)
+            return 4
     return 0
 
 
