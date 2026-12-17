@@ -10,7 +10,7 @@ locals {
 
   # Destinatarios de los avisos internos de Earnings Gap.
   earnings_gap_notify_to = ["rgraterol@vinclorealestate.com", "lgraterol@vinclorealestate.com"]
-  # TODO: slug del team de Vercel y nombre del proyecto (Settings > General).
-  vercel_team_slug    = "vinclo"
-  vercel_project_name = "vinclorealestate-com"
+  # Vercel team slug and project name, as in vercel.com/<team>/<project>.
+  vercel_team_slug    = "rlcapitalrealty-projects"
+  vercel_project_name = "vinclorealestate.com"
 }
