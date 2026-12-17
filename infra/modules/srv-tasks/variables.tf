@@ -58,18 +58,35 @@ variable "region" {
   type        = string
 }
 
-variable "schedules" {
-  description = "Schedules por nombre: task (web-extractor | normalize | crm-sync), cron de EventBridge y comando."
-  type = map(object({
-    task    = string
-    cron    = string
-    command = list(string)
-  }))
+variable "pipeline" {
+  description = <<-EOT
+    Pipeline semanal: cron de arranque y etapas en orden. Los pasos de una etapa corren en
+    paralelo; si uno falla, el pipeline se detiene. task: web-extractor | normalize | crm-sync.
+  EOT
+  type = object({
+    cron = string
+    stages = list(object({
+      name = string
+      steps = map(object({
+        task    = string
+        command = list(string)
+      }))
+    }))
+  })
 
   validation {
-    condition     = alltrue([for s in values(var.schedules) : contains(["web-extractor", "normalize", "crm-sync"], s.task)])
+    condition = alltrue(flatten([
+      for stage in var.pipeline.stages : [
+        for step in values(stage.steps) : contains(["web-extractor", "normalize", "crm-sync"], step.task)
+      ]
+    ]))
     error_message = "task debe ser 'web-extractor', 'normalize' o 'crm-sync'."
   }
+}
+
+variable "alerts_topic_arn" {
+  description = "Topic SNS de alertas (avisa si el pipeline no termina bien)."
+  type        = string
 }
 
 variable "hubspot_default_owner_id" {

@@ -134,24 +134,38 @@ locals {
   ]
 }
 
-module "schedules" {
-  source = "../schedules"
+module "pipeline" {
+  source = "../pipeline"
 
-  cluster_arn        = var.cluster_arn
-  subnet_ids         = var.subnet_ids
-  security_group_ids = [var.security_group_id]
-  pass_role_arns     = local.task_role_arns
-
-  schedules = {
-    for name, s in var.schedules : name => {
-      task_definition_arn = local.task_definition_arns[s.task]
-      cron                = s.cron
-      command             = s.command
-    }
-  }
+  name                 = "vinclo-weekly"
+  cron                 = var.pipeline.cron
+  stages               = var.pipeline.stages
+  task_definition_arns = local.task_definition_arns
+  pass_role_arns       = local.task_role_arns
+  cluster_arn          = var.cluster_arn
+  subnet_ids           = var.subnet_ids
+  security_group_ids   = [var.security_group_id]
+  alerts_topic_arn     = var.alerts_topic_arn
 }
 
-# Parámetros para que CI lance tareas manualmente (aws ecs run-task)
+# El pipeline reemplazó a los schedules sueltos: el grupo y el rol del scheduler se mueven sin
+# recrearse.
+moved {
+  from = module.schedules.aws_scheduler_schedule_group.srv
+  to   = module.pipeline.aws_scheduler_schedule_group.this
+}
+
+moved {
+  from = module.schedules.aws_iam_role.scheduler
+  to   = module.pipeline.aws_iam_role.scheduler
+}
+
+moved {
+  from = module.schedules.aws_iam_role_policy.scheduler
+  to   = module.pipeline.aws_iam_role_policy.scheduler
+}
+
+# Parámetros para que CI lance tareas sueltas (aws ecs run-task) o el pipeline completo
 resource "aws_ssm_parameter" "run_task" {
   name = "/vinclo/tasks/run-task"
   type = "String"
@@ -159,6 +173,7 @@ resource "aws_ssm_parameter" "run_task" {
     cluster        = var.cluster_name
     subnets        = var.subnet_ids
     securityGroups = [var.security_group_id]
+    pipeline       = module.pipeline.state_machine_arn
   })
 }
 
@@ -217,6 +232,11 @@ data "aws_iam_policy_document" "gha_srv" {
   statement {
     actions   = ["ecs:DescribeTasks"]
     resources = ["*"]
+  }
+
+  statement {
+    actions   = ["states:StartExecution"]
+    resources = [module.pipeline.state_machine_arn]
   }
 
   statement {

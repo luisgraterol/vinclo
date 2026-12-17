@@ -18,9 +18,9 @@ Infra de AWS (cuenta única, `us-east-1`) para el proyecto `srv/`: una imagen Do
 | `downstream-bucket` | `vinclo-downstream` (datos normalizados) |
 | `ecr` | Repositorio ECR `vinclo-tasks` (tag móvil `prod`, conserva 20 imágenes) |
 | `ecs-cluster` | Cluster `vinclo-cluster`, log group, SNS de alertas y regla EventBridge para tareas fallidas |
-| `tasks` | Task definitions `web-extractor` y `normalize`, schedules, rol CI `gha-vinclo-tasks` y parámetro SSM `/vinclo/tasks/run-task` |
+| `tasks` | Task definitions `web-extractor`, `normalize` y `crm-sync`, pipeline semanal (Step Functions), rol CI `gha-vinclo-tasks` y parámetro SSM `/vinclo/tasks/run-task` |
 
-Los módulos están en `modules/`; `srv-tasks` compone `ecs-task` y `schedules`.
+Los módulos están en `modules/`; `srv-tasks` compone `ecs-task` y `pipeline`.
 
 ## Bootstrap (una sola vez)
 
@@ -43,15 +43,32 @@ Notas:
 - Los nombres de bucket S3 son globales: conviene crearlos cuanto antes para que nadie más los tome.
 - La suscripción SNS por correo debe confirmarse haciendo clic en el email que envía AWS; si no, no llegan alertas.
 
-## Agregar un schedule
+## Pipeline semanal
 
-Una línea en `inputs.schedules` de `live/prod/us-east-1/tasks/terragrunt.hcl`:
+Un solo schedule (lunes 5:00, America/Chicago) arranca la máquina de estados `vinclo-weekly`
+(Step Functions), que corre las tareas por etapas:
 
-```hcl
-mi-job = { task = "web-extractor", cron = "0 6 ? * MON *", command = ["web-extractor", "--job", "mi-job"] }
+```
+Extract (dbpr-fl-lodging ∥ nashville-str-permits) → Enrich-Parcels (miami-dade-parcels)
+  → Enrich-Officers (sunbiz-fl) → Normalize (leads) → CRM-Sync (leads)
 ```
 
-`task` es `web-extractor` o `normalize`. El `cron` usa el formato de EventBridge (el módulo lo envuelve en `cron(...)`), zona horaria `America/Chicago`.
+- Los pasos de una etapa corren en paralelo; la etapa siguiente arranca solo si todos terminaron bien.
+- Cada paso se reintenta una vez. Si vuelve a fallar, el pipeline se detiene (nada llega a HubSpot)
+  y llega un correo al topic de alertas.
+- El historial de cada corrida (qué paso falló, cuánto tardó) está en la consola de Step Functions.
+- Para correrlo a mano: workflow `srv` → `task = pipeline`.
+
+### Agregar un job
+
+Un paso en la etapa que corresponda de `inputs.pipeline.stages` en
+`live/prod/us-east-1/tasks/terragrunt.hcl`; si depende de la salida de otro job, en una etapa posterior:
+
+```hcl
+mi-job = { task = "web-extractor", command = ["web-extractor", "--job", "mi-job"] }
+```
+
+`task` es `web-extractor`, `normalize` o `crm-sync`. Los nombres de etapas y pasos deben ser únicos.
 
 ## Comandos útiles
 
