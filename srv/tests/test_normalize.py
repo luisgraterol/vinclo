@@ -73,8 +73,8 @@ def test_run_writes_parquet_and_csv(tmp_path):
 
     table = pq.read_table(parquet)
     assert table.num_rows == 1
-    assert table.column("Entity")[0].as_py() == "SUN LLC"
-    assert table.column("Market")[0].as_py() == "miami"
+    assert table.column("company")[0].as_py() == "SUN LLC"
+    assert table.column("vinclo_market")[0].as_py() == "miami"
 
 
 def test_run_returns_2_when_empty(tmp_path):

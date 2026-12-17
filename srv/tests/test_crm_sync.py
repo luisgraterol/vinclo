@@ -1,0 +1,162 @@
+import argparse
+import csv
+from datetime import UTC, datetime
+
+from tasks.crm_sync.datasets import LEADS
+from tasks.crm_sync.hubspot import phone_key, plan, validate
+from tasks.crm_sync.main import run
+
+TODAY = datetime.now(UTC).date().isoformat()
+
+PROPS = {
+    "vinclo_lead_key": {"type": "string", "hasUniqueValue": True},
+    "firstname": {"type": "string"},
+    "phone": {"type": "string"},
+    "vinclo_tier": {"type": "enumeration", "options": [{"value": "a"}, {"value": "b"}]},
+    "vinclo_property": {"type": "string"},
+    "vinclo_last_seen": {"type": "date"},
+    "hs_lead_status": {"type": "enumeration", "options": [{"value": "NEW"}]},
+}
+COLUMNS = ["vinclo_lead_key", "firstname", "phone", "vinclo_tier", "vinclo_property"]
+
+
+def row(key="mia-1", **kw):
+    base = {
+        "vinclo_lead_key": key,
+        "firstname": "John",
+        "phone": "3055551234",
+        "vinclo_tier": "a",
+        "vinclo_property": "1 OCEAN DR",
+    }
+    return {**base, **kw}
+
+
+def record(rid, **props):
+    return {"id": rid, "properties": props}
+
+
+def test_validate_uses_hubspot_as_reference():
+    assert validate([row()], COLUMNS, LEADS, PROPS) == []
+    problems = validate([row(vinclo_tier="A")], COLUMNS + ["unknown"], LEADS, PROPS)
+    assert any("'unknown' does not exist" in p for p in problems)
+    assert any("vinclo_tier" in p and "'A'" in p for p in problems)
+    not_unique = {**PROPS, "vinclo_lead_key": {"type": "string"}}
+    assert any("unique" in p for p in validate([row()], COLUMNS, LEADS, not_unique))
+    assert any("repeat" in p for p in validate([row(), row()], COLUMNS, LEADS, PROPS))
+
+
+def test_new_record_gets_create_defaults():
+    todo = plan(
+        [row(vinclo_tier="")], LEADS, {}, [], {"hs_lead_status": "NEW", "hubspot_owner_id": "7"}
+    )
+    assert todo.creates == [
+        {
+            "vinclo_lead_key": "mia-1",
+            "firstname": "John",
+            "phone": "3055551234",
+            "vinclo_property": "1 OCEAN DR",
+            "hs_lead_status": "NEW",
+            "hubspot_owner_id": "7",
+        }
+    ]
+
+
+def test_existing_record_keeps_work_done_by_people():
+    current = record(
+        "11",
+        vinclo_lead_key="mia-1",
+        firstname="Johnny",  # corrected by hand
+        phone="",
+        vinclo_tier="b",  # changed by hand
+        vinclo_property="OLD ADDRESS",
+    )
+    todo = plan([row()], LEADS, {"mia-1": current}, [], {"hs_lead_status": "NEW"})
+    assert todo.creates == []
+    # Source facts refreshed, blanks filled, hand edits and create defaults untouched.
+    assert todo.updates == [
+        {"id": "11", "properties": {"phone": "3055551234", "vinclo_property": "1 OCEAN DR"}}
+    ]
+
+
+def test_unchanged_record_is_not_sent():
+    current = record("11", **row())
+    todo = plan([row()], LEADS, {"mia-1": current}, [], {})
+    assert todo.updates == [] and todo.unchanged == 1
+
+
+def test_manual_contact_is_matched_by_phone_not_duplicated():
+    manual = record("22", firstname="Lynda", phone="+1 (305) 555-1234", mobilephone="")
+    todo = plan([row()], LEADS, {}, [manual], {"hs_lead_status": "NEW"})
+    assert todo.creates == [] and todo.matched_by_phone == 1
+    props = todo.updates[0]["properties"]
+    assert todo.updates[0]["id"] == "22"
+    assert props["vinclo_lead_key"] == "mia-1"
+    assert "firstname" not in props and "hs_lead_status" not in props
+
+
+def test_phone_key():
+    assert phone_key("+1 (305) 555-1234") == phone_key("3055551234") == "3055551234"
+    assert phone_key("555-1234") == ""
+
+
+class FakeClient:
+    def __init__(self, existing=None):
+        self.existing = existing or {}
+        self.created, self.updated = [], []
+
+    def properties(self, _):
+        return {**PROPS, "vinclo_owner_of_record": {"type": "string"}}
+
+    def read_by_ids(self, *_):
+        return self.existing
+
+    def without_property(self, *_):
+        return []
+
+    def create(self, _, inputs):
+        self.created.extend(inputs)
+
+    def update(self, _, inputs):
+        self.updated.extend(inputs)
+
+
+def write_export(tmp_path, rows):
+    path = tmp_path / "exports/leads/leads-latest.csv"
+    path.parent.mkdir(parents=True)
+    with path.open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def args(tmp_path, **kw):
+    base = dict(
+        dataset="leads",
+        downstream=str(tmp_path),
+        dry_run=False,
+        limit=None,
+        create_missing_properties=False,
+        max_age_days=8,
+    )
+    return argparse.Namespace(**{**base, **kw})
+
+
+def test_run_loads_and_respects_dry_run(tmp_path):
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY), row("mia-2", vinclo_last_seen=TODAY)])
+    client = FakeClient()
+    assert run(args(tmp_path, dry_run=True), client) == 0
+    assert client.created == []
+    assert run(args(tmp_path, limit=1), client) == 0
+    assert [c["vinclo_lead_key"] for c in client.created] == ["mia-1"]
+
+
+def test_run_refuses_stale_export_and_schema_mismatch(tmp_path):
+    write_export(tmp_path, [row(vinclo_last_seen="2020-01-01")])
+    assert run(args(tmp_path), FakeClient()) == 2
+    (tmp_path / "exports/leads/leads-latest.csv").unlink()
+    (tmp_path / "exports/leads").rmdir()
+    (tmp_path / "exports").rmdir()
+    write_export(tmp_path, [row(vinclo_tier="A", vinclo_last_seen=TODAY)])
+    client = FakeClient()
+    assert run(args(tmp_path), client) == 1
+    assert client.created == []

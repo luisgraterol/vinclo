@@ -30,6 +30,12 @@ variable "environment" {
   default     = {}
 }
 
+variable "secrets" {
+  description = "Secretos del contenedor: nombre de variable -> ARN de un parámetro SSM (SecureString)."
+  type        = map(string)
+  default     = {}
+}
+
 variable "log_group_name" {
   description = "Log group de CloudWatch donde escribe el contenedor."
   type        = string

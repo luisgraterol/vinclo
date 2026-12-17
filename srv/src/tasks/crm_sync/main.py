@@ -1,0 +1,157 @@
+"""`crm-sync` task CLI: load a curated dataset from downstream into the CRM.
+
+Reads `exports/<dataset>/<dataset>-latest.csv`, checks it against the CRM's configuration
+(which takes precedence) and creates or updates one record per row. Facts from the public
+sources are refreshed every run; fields people work on are never overwritten.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import logging
+import os
+import sys
+from datetime import UTC, date, datetime, timedelta
+
+from common.logs import setup_logging
+from common.paths import latest_export_key
+from common.storage import storage_from_uri
+from tasks.crm_sync.datasets import DATASETS
+from tasks.crm_sync.hubspot import HubSpotClient, plan, validate
+
+log = logging.getLogger("crm-sync")
+
+LAST_SEEN = "vinclo_last_seen"
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog="crm-sync", description=__doc__)
+    p.add_argument("--dataset", choices=sorted(DATASETS), help="dataset to load")
+    p.add_argument("--target", choices=["hubspot"], default="hubspot")
+    p.add_argument("--list", action="store_true", help="list available datasets")
+    p.add_argument("--dry-run", action="store_true", help="report the plan, write nothing")
+    p.add_argument("--limit", type=int, help="load only the first N rows (trial runs)")
+    p.add_argument(
+        "--create-missing-properties",
+        action="store_true",
+        help="create the dataset's new properties that do not exist yet (never edits others)",
+    )
+    p.add_argument("--max-age-days", type=int, default=8, help="refuse an older export")
+    p.add_argument("--downstream", default=os.environ.get("DOWNSTREAM_URI"))
+    args = p.parse_args(argv)
+    if not args.list:
+        if not args.dataset:
+            p.error("missing --dataset (or use --list)")
+        if not args.downstream:
+            p.error("missing --downstream or DOWNSTREAM_URI")
+    return args
+
+
+def read_export(downstream_uri: str, dataset: str) -> tuple[list[str], list[dict[str, str]]]:
+    storage = storage_from_uri(downstream_uri)
+    text = storage.read_bytes(latest_export_key(dataset)).decode("utf-8")
+    reader = csv.DictReader(io.StringIO(text))
+    return list(reader.fieldnames or []), list(reader)
+
+
+def is_stale(rows: list[dict[str, str]], today: date, max_age_days: int) -> bool:
+    newest = max((r.get(LAST_SEEN, "") for r in rows), default="")
+    if not newest:
+        return False  # dataset without a date column: nothing to check
+    return date.fromisoformat(newest) < today - timedelta(days=max_age_days)
+
+
+def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
+    spec = DATASETS[args.dataset]
+    columns, rows = read_export(args.downstream, args.dataset)
+    if not rows:
+        log.error("export of %s is empty", args.dataset)
+        return 2
+    if is_stale(rows, datetime.now(UTC).date(), args.max_age_days):
+        log.error(
+            "export of %s is older than %d days: not loading it", args.dataset, args.max_age_days
+        )
+        return 2
+    if args.limit:
+        rows = rows[: args.limit]
+
+    if client is None:
+        token = os.environ.get("HUBSPOT_TOKEN")
+        if not token:
+            log.error("missing HUBSPOT_TOKEN")
+            return 2
+        client = HubSpotClient(token)
+
+    props = client.properties(spec.object_type)
+    id_exists = spec.id_property in props  # false only before the first real run
+    missing_new = [d for d in spec.new_properties if d["name"] not in props]
+    if missing_new and args.create_missing_properties:
+        group = props.get("vinclo_market", {}).get("groupName", "contactinformation")
+        for definition in missing_new:
+            if args.dry_run:
+                log.info("would create property %s", definition["name"])
+                props[definition["name"]] = definition
+                continue
+            client.create_property(spec.object_type, {**definition, "groupName": group})
+            log.info("created property %s", definition["name"])
+        if not args.dry_run:
+            props = client.properties(spec.object_type)
+
+    problems = validate(rows, columns, spec, props)
+    if problems:
+        for problem in problems:
+            log.error("schema: %s", problem)
+        return 1
+
+    defaults = dict(spec.create_defaults)
+    owner_id = os.environ.get("HUBSPOT_DEFAULT_OWNER_ID")
+    if owner_id:
+        defaults["hubspot_owner_id"] = owner_id
+
+    read_props = sorted(set(columns) | {"mobilephone"})
+    keys = [r[spec.id_property] for r in rows]
+    existing: dict[str, dict] = {}
+    if id_exists:
+        existing = client.read_by_ids(spec.object_type, spec.id_property, keys, read_props)
+    unkeyed: list[dict] = []
+    if spec.match_by_phone:
+        no_key = spec.id_property if id_exists else None  # no id property yet: every record
+        unkeyed = client.without_property(spec.object_type, no_key, read_props)
+    todo = plan(rows, spec, existing, unkeyed, defaults)
+    log.info(
+        "%s: %d rows -> %d create, %d update (%d matched by phone), %d unchanged",
+        args.dataset,
+        len(rows),
+        len(todo.creates),
+        len(todo.updates),
+        todo.matched_by_phone,
+        todo.unchanged,
+    )
+    if args.dry_run:
+        for sample in todo.creates[:2]:
+            log.info("sample create: %s", sample)
+        for sample in todo.updates[:2]:
+            log.info("sample update: %s", sample)
+        log.info("dry run: nothing written")
+        return 0
+
+    client.create(spec.object_type, todo.creates)
+    client.update(spec.object_type, todo.updates)
+    log.info("done")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    setup_logging()
+    args = parse_args(argv)
+    if args.list:
+        for name in sorted(DATASETS):
+            print(name)
+        return 0
+    return run(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

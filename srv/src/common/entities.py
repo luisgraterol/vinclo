@@ -9,8 +9,8 @@ from __future__ import annotations
 import re
 
 _ENTITY = re.compile(
-    r"\b(LLC|L\.?L\.?C|INC|CORP|CORPORATION|CO|COMPANY|LTD|LP|LLP|PLLC|TRUST|TR|TRUSTEE|"
-    r"PARTNERS|PARTNERSHIP|HOLDINGS|PROPERTIES|INVESTMENTS|GROUP|ENTERPRISES|VENTURES|"
+    r"\b(LLC|L[\. ]?L[\. ]?C|INC|CORP|CORPORATION|CO|COMPANY|LTD|LP|LLP|PLLC|TRUST|TR|TRUSTEE|"
+    r"PARTNERS|PARTNERSHIP|HOLDINGS|PROPERTIES|PROPERTY|INVESTMENTS|GROUP|ENTERPRISES|VENTURES|"
     r"ASSOCIATION|ASSN|REALTY|MANAGEMENT|CAPITAL)\b\.?",
     re.IGNORECASE,
 )
@@ -34,6 +34,8 @@ _SUFFIX_TOKENS = {
     "OF",
     "AND",
 }
+# "L L C" (spaced letters, as the county sometimes writes it) -> "LLC".
+_SPACED_LLC = re.compile(r"\bL L C\b")
 _NON_ALNUM = re.compile(r"[^A-Z0-9 ]+")
 _WS = re.compile(r"\s+")
 
@@ -48,6 +50,6 @@ def entity_key(name: str | None) -> str:
     if not name:
         return ""
     # Drop periods first so dotted suffixes collapse ("L.L.C." -> "LLC") before tokenizing.
-    cleaned = _NON_ALNUM.sub(" ", name.upper().replace(".", ""))
+    cleaned = _NON_ALNUM.sub(" ", _SPACED_LLC.sub("LLC", name.upper().replace(".", "")))
     tokens = [t for t in _WS.sub(" ", cleaned).split() if t not in _SUFFIX_TOKENS]
     return " ".join(tokens)

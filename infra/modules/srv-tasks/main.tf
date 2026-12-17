@@ -32,6 +32,27 @@ data "aws_iam_policy_document" "normalize" {
   }
 }
 
+data "aws_iam_policy_document" "crm_sync" {
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${local.downstream_arn}/exports/*"]
+  }
+}
+
+# Token de la app privada de HubSpot. Terraform crea el parámetro con un valor de relleno y
+# nunca lo vuelve a tocar: el token real se carga a mano con
+#   aws ssm put-parameter --name /vinclo/crm-sync/hubspot-token --type SecureString --overwrite --value ...
+# Parameter Store estándar es gratis (Secrets Manager cobra por secreto).
+resource "aws_ssm_parameter" "hubspot_token" {
+  name  = "/vinclo/crm-sync/hubspot-token"
+  type  = "SecureString"
+  value = "set-me"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 module "web_extractor" {
   source = "../ecs-task"
 
@@ -67,10 +88,34 @@ module "normalize" {
   }
 }
 
+# Solo espera red (API de HubSpot): el tamaño mínimo de Fargate alcanza.
+module "crm_sync" {
+  source = "../ecs-task"
+
+  family           = "crm-sync"
+  image            = var.image
+  cpu              = 256
+  memory           = 512
+  command          = ["crm-sync", "--list"]
+  log_group_name   = var.log_group_name
+  region           = var.region
+  task_policy_json = data.aws_iam_policy_document.crm_sync.json
+
+  environment = {
+    DOWNSTREAM_URI           = "s3://${var.downstream_bucket}"
+    HUBSPOT_DEFAULT_OWNER_ID = var.hubspot_default_owner_id
+  }
+
+  secrets = {
+    HUBSPOT_TOKEN = aws_ssm_parameter.hubspot_token.arn
+  }
+}
+
 locals {
   task_definition_arns = {
     "web-extractor" = module.web_extractor.task_definition_arn
     "normalize"     = module.normalize.task_definition_arn
+    "crm-sync"      = module.crm_sync.task_definition_arn
   }
 
   task_role_arns = [
@@ -78,6 +123,8 @@ locals {
     module.web_extractor.execution_role_arn,
     module.normalize.task_role_arn,
     module.normalize.execution_role_arn,
+    module.crm_sync.task_role_arn,
+    module.crm_sync.execution_role_arn,
   ]
 }
 
@@ -157,6 +204,7 @@ data "aws_iam_policy_document" "gha_srv" {
     resources = [
       "${module.web_extractor.task_definition_arn_without_revision}:*",
       "${module.normalize.task_definition_arn_without_revision}:*",
+      "${module.crm_sync.task_definition_arn_without_revision}:*",
     ]
   }
 

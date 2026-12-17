@@ -2,7 +2,7 @@ from datetime import date
 
 from common.storage import LocalStorage
 from conftest import write_raw
-from tasks.normalize.datasets.leads import COLUMNS, build
+from tasks.normalize.datasets.leads import COLUMNS, build, lead_key, split_person
 
 RUN = date(2026, 12, 1)
 DBPR_URL = "https://www2.myfloridalicense.com/sto/file_download/extracts/hrlodge1.csv"
@@ -123,7 +123,7 @@ def build_leads(tmp_path, dbpr_rows, parcels, sunbiz_rows=(), nash_rows=()):
 
 
 def by_owner(rows, name):
-    return next(r for r in rows if r["Owner name (source)"] == name)
+    return next(r for r in rows if r["vinclo_owner_of_record"] == name)
 
 
 def test_miami_join_applies_spec_filters(tmp_path):
@@ -161,7 +161,7 @@ def test_miami_join_applies_spec_filters(tmp_path):
         ],
         sunbiz_rows=[sunbiz("SUN LLC", "JOHN DOE")],
     )
-    owners = {r["Owner name (source)"] for r in rows if r["Market"] == "miami"}
+    owners = {r["vinclo_owner_of_record"] for r in rows if r["vinclo_market"] == "miami"}
     assert owners == {"SUN LLC", "CARLOS GOMEZ", "JANE SMITH"}
 
 
@@ -173,17 +173,39 @@ def test_miami_entity_row_with_officer(tmp_path):
         sunbiz_rows=[sunbiz("SUN LLC", "JOHN DOE")],
     )
     r = by_owner(rows, "SUN LLC")
-    assert r["Market"] == "miami"
-    assert r["Entity"] == "SUN LLC"
-    assert (r["First name"], r["Last name"]) == ("John", "Doe")
-    assert r["Bedrooms"] == "2" and r["Bathrooms"] == "2"
-    assert r["Phone"] == "3055551234"  # not duplicated
-    assert r["Lives far?"] == "Yes"
-    assert r["Ownership check"] == "Matches"
-    assert r["Licence signal"] == "Self-licensed"
-    assert r["Tier"] == "A"
-    assert r["Units owned"] == "1"
-    assert DBPR_URL in r["Source URLs"] and "county?FOLIO=F1" in r["Source URLs"]
+    assert r["vinclo_market"] == "miami"
+    assert r["vinclo_lead_key"].startswith("mia-")
+    assert r["company"] == "SUN LLC"
+    assert (r["firstname"], r["lastname"]) == ("John", "Doe")
+    assert r["vinclo_property"] == "100 OCEAN DR UNIT 5, MIAMI BEACH FL 33139 (2 bd / 2 ba)"
+    assert r["phone"] == "3055551234"  # not duplicated
+    assert (r["address"], r["city"], r["state"], r["zip"]) == (
+        "1 MAIN ST",
+        "NEW YORK",
+        "NY",
+        "10001",
+    )
+    assert r["vinclo_lives_far"] == "true"
+    assert r["vinclo_ownership_check"] == "verified"
+    assert r["vinclo_licence_signal"] == "self_licensed"
+    assert r["vinclo_tier"] == "a"
+    assert r["vinclo_units_owned"] == "1"
+    assert r["vinclo_last_seen"] == "2026-12-01"
+    assert r["contact_source"] == "cold_list" and r["vinclo_contact_type"] == "Owner"
+    assert DBPR_URL in r["vinclo_source_urls"] and "county?FOLIO=F1" in r["vinclo_source_urls"]
+
+
+def test_miami_owner_with_several_units_is_one_row(tmp_path):
+    rows = build_leads(
+        tmp_path,
+        [dbpr("1446 OCEAN LLC", "1446 OCEAN DR", f"UNIT {n}") for n in (1, 2, 3)],
+        [parcel(f"F{n}", "1446 OCEAN DR", str(n), "1446 OCEAN LLC") for n in (1, 2, 3)],
+    )
+    assert len(rows) == 1
+    r = rows[0]
+    assert r["vinclo_units_owned"] == "3"
+    assert r["vinclo_property"].count("1446 OCEAN DR UNIT") == 3
+    assert (r["firstname"], r["lastname"]) == ("", "")  # no officer found: never guessed
 
 
 def test_miami_individual_owner_splits_name(tmp_path):
@@ -203,8 +225,8 @@ def test_miami_individual_owner_splits_name(tmp_path):
         ],
     )
     r = by_owner(rows, "CARLOS GOMEZ")
-    assert r["Entity"] == ""
-    assert (r["First name"], r["Last name"]) == ("Carlos", "Gomez")
+    assert r["company"] == ""
+    assert (r["firstname"], r["lastname"]) == ("Carlos", "Gomez")
 
 
 def test_miami_licensed_to_another_party(tmp_path):
@@ -214,10 +236,9 @@ def test_miami_licensed_to_another_party(tmp_path):
         [parcel("F3", "1 FISHER ISLAND DR", "101", "JANE SMITH", mail_city="MIAMI BEACH")],
     )
     r = by_owner(rows, "JANE SMITH")
-    assert r["Ownership check"] == "Differs"
-    assert r["Licence signal"] == "Licensed to another party"
-    assert r["Current management"] == "Operator-licensed"
-    assert r["Lives far?"] == "No"  # owner mailing city equals property city
+    assert r["vinclo_ownership_check"] == "mismatch"
+    assert r["vinclo_licence_signal"] == "licensed_to_another_party"
+    assert r["vinclo_lives_far"] == "false"  # owner mailing city equals property city
 
 
 def test_nashville_still_produced_and_sorted(tmp_path):
@@ -227,11 +248,13 @@ def test_nashville_still_produced_and_sorted(tmp_path):
         [parcel("F1", "100 OCEAN DR", "5", "SUN LLC")],
         nash_rows=[nash("WITHOUTLIMITS LLC")],
     )
-    markets = [r["Market"] for r in rows]
+    markets = [r["vinclo_market"] for r in rows]
     assert "miami" in markets and "nashville" in markets
     assert markets == sorted(markets)  # sorted by market first
     nrow = by_owner(rows, "WITHOUTLIMITS LLC")
-    assert nrow["Market"] == "nashville" and nrow["Entity"] == "WITHOUTLIMITS LLC"
+    assert nrow["vinclo_market"] == "nashville" and nrow["company"] == "WITHOUTLIMITS LLC"
+    assert nrow["vinclo_ownership_check"] == "unverifiable"
+    assert nrow["vinclo_tier"] == "b"
 
 
 def test_empty_when_nothing_matches(tmp_path):
@@ -241,3 +264,23 @@ def test_empty_when_nothing_matches(tmp_path):
         [parcel("F5", "400 COLLINS AVE", "1", "HOTEL LLC", dor="HOTEL OR MOTEL : HOTEL")],
     )
     assert rows == []
+
+
+def test_split_person_handles_county_formats():
+    assert split_person("AGUSTIN F ENRIQUEZ") == ("Agustin", "Enriquez")
+    assert split_person("ALAIN CARRIER LE") == ("Alain", "Carrier")
+    assert split_person("LUIS FUENTES &W AMY D") == ("Luis", "Fuentes")
+    assert split_person("JORGE L GARCIA ESPINOSA") == ("Jorge", "Garcia Espinosa")
+    assert split_person("REECE, MICHAEL D.") == ("Michael", "Reece")
+    assert split_person("AGARWAL, RISHI & GARIMA") == ("Rishi", "Agarwal")
+    assert split_person("ALBERTO OSVALDO S MARTINS JTRS") == ("", "")  # ambiguous
+    assert split_person("MARIA JOSE DE LA CRUZ") == ("", "")  # ambiguous: never guess
+
+
+def test_lead_key_is_stable_and_separates_namesakes():
+    a = lead_key("miami", "JOHN SMITH", "1 MAIN ST", "10001")
+    assert a == lead_key("miami", "john  smith", "1 Main Street", "10001-1234")
+    assert a != lead_key("miami", "JOHN SMITH", "9 ELM ST", "60601")  # a different John Smith
+    # An entity is the same contact wherever its mail goes.
+    assert lead_key("miami", "SUN LLC", "1 A ST", "1") == lead_key("miami", "Sun, L.L.C.", "", "")
+    assert lead_key("miami", "SUN LLC", "", "") != lead_key("nashville", "SUN LLC", "", "")

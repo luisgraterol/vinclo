@@ -19,6 +19,24 @@ resource "aws_iam_role_policy_attachment" "execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+# Solo si la tarea recibe secretos: el rol de ejecución lee esos parámetros y nada más.
+# Los SecureString usan la clave aws/ssm administrada por AWS, que no requiere kms:Decrypt.
+data "aws_iam_policy_document" "execution_secrets" {
+  count = length(var.secrets) > 0 ? 1 : 0
+
+  statement {
+    actions   = ["ssm:GetParameters"]
+    resources = values(var.secrets)
+  }
+}
+
+resource "aws_iam_role_policy" "execution_secrets" {
+  count  = length(var.secrets) > 0 ? 1 : 0
+  name   = "read-secrets"
+  role   = aws_iam_role.execution.id
+  policy = data.aws_iam_policy_document.execution_secrets[0].json
+}
+
 resource "aws_iam_role" "task" {
   name               = "${var.family}-task"
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_trust.json
@@ -50,6 +68,7 @@ resource "aws_ecs_task_definition" "this" {
     essential   = true
     command     = var.command
     environment = [for k, v in var.environment : { name = k, value = v }]
+    secrets     = [for k, v in var.secrets : { name = k, valueFrom = v }]
 
     logConfiguration = {
       logDriver = "awslogs"
