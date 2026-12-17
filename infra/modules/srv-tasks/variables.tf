@@ -94,3 +94,21 @@ variable "hubspot_default_owner_id" {
   description = "Owner de HubSpot asignado a los contactos que crea crm-sync."
   type        = string
 }
+
+variable "call_sheet_id" {
+  description = "Google Sheet donde crm-sync publica el call sheet verificado (vacío: no publica)."
+  type        = string
+  default     = "1lfhvaaI2gG5wCp6iCthJhVVZwqFGKI7DVtjC21ZuZMk"
+}
+
+variable "google_wif_audience" {
+  description = "Proveedor AWS del Workload Identity Pool de Google (proyecto vinclo-518022)."
+  type        = string
+  default     = "//iam.googleapis.com/projects/525801410347/locations/global/workloadIdentityPools/aws-vinclo/providers/aws-account"
+}
+
+variable "google_service_account" {
+  description = "Cuenta de servicio de Google con acceso de editor al Sheet; la task role la suplanta."
+  type        = string
+  default     = "vinclo-sheet-sync@vinclo-518022.iam.gserviceaccount.com"
+}

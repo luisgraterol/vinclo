@@ -294,3 +294,89 @@ def test_manual_contact_with_another_phone_is_flagged_not_failed(tmp_path, caplo
     manual = record("11", **row(phone="3055550000", vinclo_last_seen=TODAY), hs_lead_status="NEW")
     assert run(args(tmp_path), FakeClient({"mia-1": manual})) == 0
     assert "manual contact" in caplog.text
+
+
+class FakeSheets:
+    written: list = []
+
+    def __init__(self, token, sheet_id):
+        self.token, self.id = token, sheet_id
+
+    def replace_values(self, tab, rows):
+        FakeSheets.written.append((self.id, tab, rows))
+
+
+def publish_env(monkeypatch):
+    import common.google as google
+
+    FakeSheets.written = []
+    monkeypatch.setenv("SHEET_ID", "sheet-1")
+    monkeypatch.setenv("GOOGLE_AUDIENCE", "//iam.googleapis.com/x")
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT", "sa@x.iam.gserviceaccount.com")
+    monkeypatch.setattr(google, "SheetsClient", FakeSheets)
+    monkeypatch.setattr(google, "sheets_token", lambda audience, account: "tok")
+
+
+def test_publishes_the_call_sheet_once_hubspot_matches(tmp_path, monkeypatch):
+    publish_env(monkeypatch)
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
+    write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
+    ok = synced("11", **row(vinclo_last_seen=TODAY), hs_lead_status="NEW")
+    assert run(args(tmp_path), FakeClient({"mia-1": ok})) == 0
+    assert FakeSheets.written == [
+        ("sheet-1", "Call sheet", [["vinclo_lead_key", "phone"], ["mia-1", "3055551234"]])
+    ]
+
+
+def test_holds_back_owners_a_person_must_look_at(tmp_path, monkeypatch):
+    publish_env(monkeypatch)
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
+    write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
+    assert run(args(tmp_path), FakeClient()) == 0  # no contact of its own
+    assert FakeSheets.written[0][2] == [["vinclo_lead_key", "phone"]]
+
+
+def test_does_not_publish_when_hubspot_is_out_of_sync(tmp_path, monkeypatch):
+    publish_env(monkeypatch)
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
+    write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
+    stuck = synced("11", **row(phone="3055559999", vinclo_last_seen=TODAY), hs_lead_status="NEW")
+
+    class Stuck(FakeClient):
+        def update(self, _, inputs):
+            pass
+
+    assert run(args(tmp_path), Stuck({"mia-1": stuck})) == 3
+    assert FakeSheets.written == []
+
+
+def test_publish_failure_fails_the_run(tmp_path, monkeypatch):
+    publish_env(monkeypatch)
+
+    def boom(*_):
+        raise RuntimeError("403")
+
+    monkeypatch.setattr(FakeSheets, "replace_values", boom)
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
+    write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
+    ok = synced("11", **row(vinclo_last_seen=TODAY), hs_lead_status="NEW")
+    assert run(args(tmp_path), FakeClient({"mia-1": ok})) == 4
+
+
+def test_aws_subject_token_is_a_signed_get_caller_identity():
+    import json
+    import urllib.parse
+
+    from botocore.credentials import Credentials
+
+    from common.google import aws_subject_token
+
+    token = aws_subject_token("//iam/aud", "us-east-1", Credentials("AKIAX", "secret", "sess"))
+    data = json.loads(urllib.parse.unquote(token))
+    assert data["method"] == "POST"
+    assert (
+        data["url"]
+        == "https://sts.us-east-1.amazonaws.com?Action=GetCallerIdentity&Version=2011-06-15"
+    )
+    keys = {h["key"] for h in data["headers"]}
+    assert {"Authorization", "host", "x-goog-cloud-target-resource", "x-amz-security-token"} <= keys

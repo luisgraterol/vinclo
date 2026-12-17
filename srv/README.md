@@ -55,6 +55,12 @@ por dueño, identificado por `vinclo_lead_key` (propiedad de valor único).
   mismo teléfono. Si algo no coincide la tarea sale con código 3 y el pipeline avisa.
 - Un contacto manual sin `vinclo_lead_key` con el mismo teléfono se reutiliza en vez de duplicarse.
 - El token vive en SSM (`/vinclo/crm-sync/hubspot-token`); local: `HUBSPOT_TOKEN`.
+- Al terminar, si HubSpot quedó igual al archivo, publica el call sheet en el Google Sheet
+  (`SHEET_ID`, solo los valores: formato y filtros se conservan). Deja fuera a los dueños que
+  "needs a person". Entra a Google sin llave: la task role firma una llamada de AWS, Google la
+  canjea (Workload Identity Federation, pool `aws-vinclo`) y suplanta a
+  `vinclo-sheet-sync@vinclo-518022.iam.gserviceaccount.com`, que es editor del Sheet. Si falla
+  la publicación, sale con código 4.
 
 ```bash
 poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --dry-run
