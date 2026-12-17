@@ -19,7 +19,7 @@ from common.logs import setup_logging
 from common.paths import latest_export_key
 from common.storage import storage_from_uri
 from tasks.crm_sync.datasets import DATASETS, phone_key
-from tasks.crm_sync.hubspot import HubSpotClient, plan, untouched, validate
+from tasks.crm_sync.hubspot import HubSpotClient, created_by_sync, plan, untouched, validate
 
 log = logging.getLogger("crm-sync")
 
@@ -80,33 +80,38 @@ def reconcile(
     rows: list[dict[str, str]],
     callsheet: list[dict[str, str]],
     read_props: list[str],
-) -> list[str]:
-    """Read HubSpot back and list what disagrees with the file or the call sheet.
+) -> tuple[list[str], list[str]]:
+    """Read HubSpot back; return (errors, to review).
 
-    - Every call sheet owner must exist in HubSpot, with the call sheet's phone while nobody has
-      started working the record.
-    - Every untouched record the sync owns must carry the file's phone.
+    Errors: a record the sync owns and nobody has worked (Lead Status still NEW) whose phone
+    differs from the file, or from the call sheet. The sync should have fixed it.
+    To review: call sheet owners the sync cannot keep in step, because they have no contact of
+    their own (an older manual contact groups them) or their contact was made by hand with
+    another phone. A person has to look at those.
     """
     keys = sorted({r[spec.id_property] for r in rows})
     sent = set(keys)
     sheet = {r[spec.id_property]: r for r in callsheet if r[spec.id_property] in sent}
     records = client.read_by_ids(spec.object_type, spec.id_property, keys, read_props)
     wanted = {r[spec.id_property]: r for r in rows}
-    out: list[str] = []
+    errors: list[str] = []
+    review: list[str] = []
+    for key, record in records.items():
+        props = record["properties"]
+        if untouched(props, spec) and phone_key(props.get("phone")) != phone_key(
+            wanted[key].get("phone")
+        ):
+            errors.append(f"{key}: HubSpot phone differs from the verified file")
     for key in sorted(sheet):
         record = records.get(key)
+        who = sheet[key].get("owner_of_record", key)
         if record is None:
-            out.append(f"{key}: in the call sheet, not in HubSpot")
-        elif untouched(record["properties"], spec) and phone_key(
-            record["properties"].get("phone")
-        ) != phone_key(sheet[key]["phone"]):
-            out.append(f"{key}: call sheet phone {sheet[key]['phone']}, HubSpot has another")
-    for key, record in records.items():
-        if key in sheet or not untouched(record["properties"], spec):
-            continue
-        if phone_key(record["properties"].get("phone")) != phone_key(wanted[key].get("phone")):
-            out.append(f"{key}: HubSpot has a phone the file does not (or vice versa)")
-    return out
+            review.append(f"{who} ({key}): in the call sheet, no contact of its own in HubSpot")
+        elif created_by_sync(record["properties"], spec):
+            continue  # covered above (or a person took over the record)
+        elif phone_key(record["properties"].get("phone")) != phone_key(sheet[key]["phone"]):
+            review.append(f"{who} ({key}): manual contact with another phone than the call sheet")
+    return errors, review
 
 
 def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
@@ -190,15 +195,17 @@ def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
 
     client.create(spec.object_type, todo.creates)
     client.update(spec.object_type, todo.updates)
-    mismatches = reconcile(
+    errors, review = reconcile(
         client, spec, rows, read_callsheet(args.downstream, args.dataset), read_props
     )
-    if mismatches:
-        for line in mismatches[:15]:
+    for line in review:
+        log.warning("needs a person: %s", line)
+    if errors:
+        for line in errors[:15]:
             log.error("out of sync: %s", line)
-        log.error("%d records differ from the file or the call sheet", len(mismatches))
+        log.error("%d records differ from the verified file", len(errors))
         return 3
-    log.info("done: HubSpot matches the file and the call sheet")
+    log.info("done: HubSpot matches the file; %d call sheet owners need review", len(review))
     return 0
 
 

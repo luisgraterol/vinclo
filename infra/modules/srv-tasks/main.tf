@@ -43,6 +43,12 @@ data "aws_iam_policy_document" "crm_sync" {
     actions   = ["s3:GetObject"]
     resources = ["${local.downstream_arn}/exports/*"]
   }
+
+  # Lee la hoja de llamadas para compararla con HubSpot (ListBucket: saber si existe).
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = [local.downstream_arn]
+  }
 }
 
 # Lee los exports de leads, consulta Tracerfy y escribe: el teléfono en el export de leads,
