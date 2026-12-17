@@ -1,0 +1,46 @@
+/* Layout: light sidebar + content column. Tokens switch on [data-theme]. */
+.shell {
+  --bg: #f7f8fa; --panel: #fff; --line: #e7e9ee; --ink: #171c24; --muted: #6b7482;
+  --side: #fbfbfc; --hover: #f1f3f6; --active: #eceff4; --accent: #1a2f44;
+  --ok: #16875d; --warn: #b26a00; --crit: #d23b2e; --run: #2563c9;
+  display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 100vh;
+  background: var(--bg); color: var(--ink);
+  font: 400 13px/1.45 var(--font-geist), system-ui, sans-serif;
+  font-feature-settings: 'tnum';
+  color-scheme: light;
+}
+.shell[data-theme='dark'] {
+  --bg: #0c1117; --panel: #131a22; --line: #222c38; --ink: #e8edf3; --muted: #8795a6;
+  --side: #0f151c; --hover: #18212b; --active: #1c2733; --accent: #9cc0e6;
+  --ok: #43c595; --warn: #e3a640; --crit: #f0786a; --run: #6aa9e8;
+  color-scheme: dark;
+}
+.side {
+  position: sticky; top: 0; height: 100vh; background: var(--side); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 16px; padding: 12px 10px;
+}
+.brand { display: flex; align-items: center; gap: 9px; padding: 4px 6px; font-weight: 600; font-size: 13.5px; letter-spacing: -0.01em; }
+.brand small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.logo { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: var(--panel); display: grid; place-items: center; font-weight: 600; font-size: 12px; }
+.label { font-size: 11px; color: var(--muted); padding: 0 8px 4px; font-weight: 500; }
+.nav a, .foot a, .foot button {
+  display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 6px; width: 100%;
+  color: var(--muted); text-decoration: none; font: inherit; font-weight: 500; background: transparent; border: 0; cursor: pointer; text-align: left;
+}
+.nav a:hover, .foot a:hover, .foot button:hover { background: var(--hover); color: var(--ink); }
+.nav a.active { background: var(--active); color: var(--ink); }
+.nav a:focus-visible, .foot a:focus-visible, .foot button:focus-visible { outline: 2px solid var(--run); outline-offset: 1px; }
+.shell svg { width: 15px; height: 15px; flex: none; }
+.foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); padding-top: 10px; }
+.user { display: flex; align-items: center; gap: 9px; padding: 6px 8px; margin-bottom: 2px; min-width: 0; }
+.user span:last-child { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--active); display: grid; place-items: center; font-weight: 600; font-size: 10px; flex: none; }
+.main { min-width: 0; display: flex; flex-direction: column; }
+
+@media (max-width: 760px) {
+  .shell { grid-template-columns: 1fr; }
+  .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); gap: 8px; }
+  .label, .user { display: none; }
+  .nav a, .foot a, .foot button { width: auto; }
+  .foot { margin: 0 0 0 auto; border: 0; padding: 0; flex-direction: row; }
+}
