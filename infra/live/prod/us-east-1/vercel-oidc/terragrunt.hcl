@@ -23,4 +23,6 @@ inputs = {
   vercel_team_slug = local.account.vercel_team_slug
   project_name     = local.account.vercel_project_name
   policy_json      = dependency.earnings_gap_intake.outputs.start_execution_policy_json
+  # Preview deployments can submit too, so a PR can be tested end to end before merging.
+  environments = ["production", "preview"]
 }
