@@ -94,6 +94,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--dataset", choices=["leads"], help="dataset to enrich")
     p.add_argument("--downstream", default=os.environ.get("DOWNSTREAM_URI"))
     p.add_argument("--max-leads", type=int, default=500, help="cost guard: owners traced per run")
+    p.add_argument(
+        "--max-verify", type=int, default=2000, help="cost guard: phones scrubbed per run"
+    )
     p.add_argument("--dry-run", action="store_true", help="say what would be paid for; pay nothing")
     args = p.parse_args(argv)
     if not args.dataset:
@@ -169,15 +172,22 @@ class Phones:
             return False
         return date.fromisoformat(row["checked_at"]) > self.today - timedelta(days=DNC_MAX_AGE_DAYS)
 
-    def needs_scrub(self) -> list[str]:
-        """Unshared candidates with no fresh verdict (shared ones are never used: do not pay)."""
-        seen = {n for numbers in self.by_owner.values() for n in numbers} - self.shared
+    def needs_scrub(self, eligible: set[str]) -> list[str]:
+        """Unshared candidates of eligible owners with no fresh verdict. Shared numbers are never
+        used and owners with no complete unit never reach the sheet: do not pay for either."""
+        seen = {n for k in eligible for n in self.by_owner.get(k, [])} - self.shared
         return sorted(n for n in seen if not self.is_fresh(n))
 
     def is_fresh(self, phone: str) -> bool:
         row = self.dnc.get(phone)
         return bool(row) and date.fromisoformat(row["checked_at"]) > self.today - timedelta(
             days=DNC_MAX_AGE_DAYS
+        )
+
+    def pending(self, key: str) -> bool:
+        """An unshared candidate still waits for its verdict: do not trace the owner yet."""
+        return any(
+            n not in self.shared and not self.is_fresh(n) for n in self.by_owner.get(key, [])
         )
 
     def usable(self, key: str) -> list[str]:
@@ -253,6 +263,10 @@ def dnc_entries(results: list[dict[str, str]], today: date) -> dict[str, dict[st
 # --------------------------------------------------------------------------- outputs
 
 
+def is_complete(unit: dict[str, str]) -> bool:
+    return bool(unit["building"] and unit["city"] and unit["bedrooms"] and unit["bathrooms"])
+
+
 def callsheet(
     units: list[dict[str, str]],
     owners: dict[str, dict[str, str]],
@@ -321,16 +335,25 @@ def run(args: argparse.Namespace, client: TracerfyClient | None = None) -> int:
     first_unit: dict[str, dict[str, str]] = {}
     for unit in units:
         first_unit.setdefault(unit["vinclo_lead_key"], unit)
+    # Owners with at least one complete unit: the only ones worth paying for.
+    known = {o["vinclo_lead_key"] for o in owners}
+    eligible = {u["vinclo_lead_key"] for u in units if is_complete(u)} & known
 
     def get_client() -> TracerfyClient:
         nonlocal client
         client = client or TracerfyClient(os.environ["TRACERFY_TOKEN"])
         return client
 
+    budget = {"verify": args.max_verify}
+
     def verify() -> Phones:
         phones = Phones(owners, traced, dnc, today)
-        pending = phones.needs_scrub()
+        pending = phones.needs_scrub(eligible)
         log.info("%d phones to verify (1 credit each)", len(pending))
+        if len(pending) > budget["verify"]:
+            log.warning("verifying only %d of %d (--max-verify)", budget["verify"], len(pending))
+            pending = pending[: budget["verify"]]
+        budget["verify"] -= len(pending)
         if pending and not args.dry_run:
             dnc.update(scrub(get_client(), pending, today))
             write_csv(storage, DNC_KEY, DNC_COLUMNS, list(dnc.values()))
@@ -338,8 +361,19 @@ def run(args: argparse.Namespace, client: TracerfyClient | None = None) -> int:
         return phones
 
     phones = verify()
-    todo = [o for o in owners if needs_trace(o["vinclo_lead_key"], phones, traced, today)]
-    log.info("%d owners, %d with no usable phone and not traced yet", len(owners), len(todo))
+    todo = [
+        o
+        for o in owners
+        if o["vinclo_lead_key"] in eligible
+        and not phones.pending(o["vinclo_lead_key"])
+        and needs_trace(o["vinclo_lead_key"], phones, traced, today)
+    ]
+    log.info(
+        "%d owners, %d eligible; %d of them with no usable phone and not traced yet",
+        len(owners),
+        len(eligible),
+        len(todo),
+    )
     if len(todo) > args.max_leads:
         log.warning("tracing only the first %d of %d (--max-leads)", args.max_leads, len(todo))
         todo = todo[: args.max_leads]

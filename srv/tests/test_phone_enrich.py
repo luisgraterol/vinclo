@@ -66,7 +66,11 @@ def seed(tmp_path, owners, units):
 
 
 def args(tmp_path, **kw):
-    return type("A", (), {"downstream": str(tmp_path), "max_leads": 500, "dry_run": False, **kw})
+    return type(
+        "A",
+        (),
+        {"downstream": str(tmp_path), "max_leads": 500, "max_verify": 2000, "dry_run": False, **kw},
+    )
 
 
 def sheet(tmp_path):
@@ -223,3 +227,25 @@ def test_lead_units_one_row_per_unit(tmp_path):
     ]
     assert rows[0]["city"] == "MIAMI BEACH"
     assert rows[0]["vinclo_lead_key"] == rows[1]["vinclo_lead_key"]
+
+
+def test_nothing_is_paid_for_owners_that_cannot_reach_the_sheet(tmp_path):
+    seed(
+        tmp_path,
+        [owner("a", "3055550001"), owner("b", "3055550002")],
+        [unit("a"), unit("b", beds="")],
+    )
+    client = FakeClient(book={"b": ["3055550003"]})
+    st.run(args(tmp_path), client)
+    assert client.scrubbed == ["3055550001"] and client.traced == []
+
+
+def test_max_verify_caps_the_scrub(tmp_path):
+    seed(
+        tmp_path,
+        [owner("a", "3055550001"), owner("b", "3055550002")],
+        [unit("a"), unit("b", building="9 X ST")],
+    )
+    client = FakeClient()
+    st.run(args(tmp_path, max_verify=1), client)
+    assert len(client.scrubbed) == 1 and len(sheet(tmp_path)) == 1
