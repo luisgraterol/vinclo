@@ -46,3 +46,6 @@ __pycache__/
 .terraform/
 .terragrunt-cache/
 *.tfplan
+
+# TypeScript incremental build cache
+*.tsbuildinfo

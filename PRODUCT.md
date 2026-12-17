@@ -65,7 +65,7 @@ The public site is **Vinclo Management only** — one business line, one audienc
 
 Retired routes 301-redirect in `next.config.ts`: `/management` → `/`, `/arbitrage` → `/`, `/stays` → `/portfolio`.
 
-Shared UI lives in `components/` (Nav, Footer, ContactSection, StatsBand, Reviews, FeatureCards, ServiceGrid, Steps, icons). Copy/data lives in `lib/content/` (services, stats, properties, reviews, site). Real stats/reviews/listings are user-populated — placeholder entries are hidden from the live site automatically.
+Shared UI lives in `components/` (Nav, Footer, ContactSection, StatsBand, Reviews, ServiceGrid, Steps, icons). Copy/data lives in `lib/content/` (services, stats, reviews, site). Real stats/reviews/listings are user-populated — placeholder entries are hidden from the live site automatically.
 
 ### Admin Portal (`/admin`)
 Internal tool for Vinclo operators. Password-protected.
