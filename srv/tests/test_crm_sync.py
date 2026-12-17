@@ -37,6 +37,11 @@ def record(rid, **props):
     return {"id": rid, "properties": props}
 
 
+def synced(rid, **props):
+    """A record crm-sync created (HubSpot marks it with the Service Key name)."""
+    return record(rid, hs_object_source_detail_1="crm-sync", **props)
+
+
 def test_validate_uses_hubspot_as_reference():
     assert validate([row()], COLUMNS, LEADS, PROPS) == []
     problems = validate([row(vinclo_tier="A")], COLUMNS + ["unknown"], LEADS, PROPS)
@@ -65,7 +70,7 @@ def test_new_record_gets_create_defaults():
 
 
 def test_existing_record_keeps_work_done_by_people():
-    current = record(
+    current = synced(
         "11",
         vinclo_lead_key="mia-1",
         firstname="Johnny",  # corrected by hand
@@ -89,7 +94,7 @@ def test_existing_record_keeps_work_done_by_people():
 
 
 def test_unchanged_record_is_not_sent():
-    current = record("11", **row())
+    current = synced("11", **row())
     todo = plan([row()], LEADS, {"mia-1": current}, [], {})
     assert todo.updates == [] and todo.unchanged == 1
 
@@ -98,10 +103,7 @@ def test_manual_contact_is_matched_by_phone_not_duplicated():
     manual = record("22", firstname="Lynda", phone="+1 (305) 555-1234", mobilephone="")
     todo = plan([row()], LEADS, {}, [manual], {"hs_lead_status": "NEW"})
     assert todo.creates == [] and todo.matched == 1
-    props = todo.updates[0]["properties"]
-    assert todo.updates[0]["id"] == "22"
-    assert props["vinclo_lead_key"] == "mia-1"
-    assert "firstname" not in props and "hs_lead_status" not in props
+    assert todo.updates == [{"id": "22", "properties": {"vinclo_lead_key": "mia-1"}}]
 
 
 def test_phone_key():
@@ -209,3 +211,21 @@ def test_row_matching_several_records_is_skipped():
     b = record("2", phone="", mobilephone="305-555-1234")
     todo = plan([row()], LEADS, {}, [a, b], {})
     assert todo.ambiguous == 1 and todo.creates == [] and todo.updates == []
+
+
+def test_record_created_by_people_only_gets_the_sync_properties():
+    rafa = record(
+        "55",
+        vinclo_lead_key="mia-1",
+        firstname="",  # blank, but not ours to fill
+        vinclo_property="1 OCEAN DR (Folio 0232340570130)",  # his format, kept
+        vinclo_tier="b",
+    )
+    full = row(vinclo_owner_of_record="SUN LLC", vinclo_last_seen="2026-12-14", city="NEW YORK")
+    todo = plan([full], LEADS, {"mia-1": rafa}, [], {"hs_lead_status": "NEW"})
+    assert todo.updates == [
+        {
+            "id": "55",
+            "properties": {"vinclo_owner_of_record": "SUN LLC", "vinclo_last_seen": "2026-12-14"},
+        }
+    ]

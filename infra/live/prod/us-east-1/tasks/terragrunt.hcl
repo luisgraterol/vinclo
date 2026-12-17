@@ -99,7 +99,6 @@ inputs = {
     sunbiz-fl             = { task = "web-extractor", cron = "0 5 ? * MON *", command = ["web-extractor", "--job", "sunbiz-fl"] }
     miami-dade-parcels    = { task = "web-extractor", cron = "0 7 ? * MON *", command = ["web-extractor", "--job", "miami-dade-parcels"] }
     leads                 = { task = "normalize", cron = "0 10 ? * MON *", command = ["normalize", "--dataset", "leads"] }
-    # In --dry-run until the first loads are reviewed; drop the flag to start writing.
-    crm-sync-leads = { task = "crm-sync", cron = "0 11 ? * MON *", command = ["crm-sync", "--dataset", "leads", "--dry-run"] }
+    crm-sync-leads        = { task = "crm-sync", cron = "0 11 ? * MON *", command = ["crm-sync", "--dataset", "leads"] }
   }
 }

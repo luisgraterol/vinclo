@@ -30,8 +30,13 @@ class DatasetSpec:
     # by hand or by another tool), instead of creating a duplicate. Same function for CSV rows
     # and CRM records; None disables matching.
     match_ids: Callable[[dict], set[str]] | None = None
-    # Every other CSV column is written on create, or filled only when empty on an existing
-    # record, so names, phones or tiers corrected by hand are never overwritten.
+    # Records this sync created carry this marker (HubSpot sets it from the Service Key name).
+    # On every other record (created by people or other tools) the sync writes only the id
+    # property and the properties it owns (`new_properties`): it never changes, or even fills,
+    # a field someone else manages.
+    created_by: tuple[str, str] = ("hs_object_source_detail_1", "crm-sync")
+    # On records the sync created, every other CSV column is filled only when empty, so names,
+    # phones or tiers corrected by hand are never overwritten.
 
 
 _DIGITS = re.compile(r"\D+")
@@ -123,3 +128,8 @@ LEADS = DatasetSpec(
 )
 
 DATASETS: dict[str, DatasetSpec] = {"leads": LEADS}
+
+
+def owned_properties(spec: DatasetSpec) -> frozenset[str]:
+    """Properties the sync owns: its id and the properties it created."""
+    return frozenset({spec.id_property} | {d["name"] for d in spec.new_properties})

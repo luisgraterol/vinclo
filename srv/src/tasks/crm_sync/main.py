@@ -110,7 +110,7 @@ def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
     if owner_id:
         defaults["hubspot_owner_id"] = owner_id
 
-    read_props = sorted(set(columns) | {"mobilephone", "contact_source"})
+    read_props = sorted(set(columns) | {"mobilephone", "contact_source", spec.created_by[0]})
     keys = [r[spec.id_property] for r in rows]
     existing: dict[str, dict] = {}
     if id_exists:

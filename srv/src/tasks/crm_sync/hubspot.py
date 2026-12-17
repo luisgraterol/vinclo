@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
-from tasks.crm_sync.datasets import DatasetSpec
+from tasks.crm_sync.datasets import DatasetSpec, owned_properties
 
 log = logging.getLogger(__name__)
 
@@ -168,12 +168,24 @@ class Plan:
     ambiguous: int = 0  # skipped: matches several existing records
 
 
+def created_by_sync(current: dict, spec: DatasetSpec) -> bool:
+    prop, value = spec.created_by
+    return current.get(prop) == value
+
+
 def _merge(row: dict[str, str], current: dict, spec: DatasetSpec) -> dict[str, str]:
-    """Properties to send for an existing record: facts always, the rest only into blanks."""
+    """Properties to send for an existing record: facts always, the rest only into blanks.
+
+    On a record the sync did not create, only its own properties are written.
+    """
+    ours = created_by_sync(current, spec)
+    owned = owned_properties(spec)
     out: dict[str, str] = {}
     for name, value in row.items():
         if not value:
             continue  # never blank out a field
+        if not ours and name not in owned:
+            continue  # someone else's record: leave their fields alone
         now = current.get(name) or ""
         if name in spec.always:
             if value != now:
