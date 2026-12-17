@@ -1,0 +1,100 @@
+{
+  "Comment": "Earnings Gap intake: notify the team and upsert the lead in HubSpot",
+  "StartAt": "Prepare",
+  "States": {
+    "Prepare": {
+      "Type": "Pass",
+      "Parameters": {
+        "executionUrl.$": "States.Format('https://us-east-1.console.aws.amazon.com/states/home?region=us-east-1#/v2/executions/details/{}', $$.Execution.Id)"
+      },
+      "ResultPath": "$.meta",
+      "Next": "Fanout"
+    },
+    "Fanout": {
+      "Type": "Parallel",
+      "End": true,
+      "Branches": [
+        {
+          "StartAt": "NotifyTeam",
+          "States": {
+            "NotifyTeam": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::aws-sdk:sesv2:sendEmail",
+              "Parameters": {
+                "FromEmailAddress": "${from_address}",
+                "Destination": { "ToAddresses": ${notify_to_json} },
+                "Content": {
+                  "Template": {
+                    "TemplateName": "${new_listing_template}",
+                    "TemplateData.$": "States.JsonToString($)"
+                  }
+                }
+              },
+              "Retry": [
+                { "ErrorEquals": ["States.ALL"], "IntervalSeconds": 5, "BackoffRate": 2, "MaxAttempts": 4 }
+              ],
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "UpsertHubSpot",
+          "States": {
+            "UpsertHubSpot": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Parameters": {
+                "FunctionName": "${lambda_arn}",
+                "Payload.$": "$"
+              },
+              "ResultSelector": { "result.$": "$.Payload" },
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "HubSpotRetryable",
+                    "Lambda.ServiceException",
+                    "Lambda.AWSLambdaException",
+                    "Lambda.SdkClientException",
+                    "Lambda.TooManyRequestsException",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 10,
+                  "BackoffRate": 2,
+                  "MaxAttempts": 6,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Catch": [
+                { "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "AlertHubSpotFailed" }
+              ],
+              "End": true
+            },
+            "AlertHubSpotFailed": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::aws-sdk:sesv2:sendEmail",
+              "Parameters": {
+                "FromEmailAddress": "${from_address}",
+                "Destination": { "ToAddresses": ${notify_to_json} },
+                "Content": {
+                  "Template": {
+                    "TemplateName": "${failed_template}",
+                    "TemplateData.$": "States.JsonToString($)"
+                  }
+                }
+              },
+              "Retry": [
+                { "ErrorEquals": ["States.ALL"], "IntervalSeconds": 5, "BackoffRate": 2, "MaxAttempts": 4 }
+              ],
+              "Next": "HubSpotFailed"
+            },
+            "HubSpotFailed": {
+              "Type": "Fail",
+              "Error": "HubSpotUpsertFailed",
+              "Cause": "HubSpot upsert failed after retries; team was alerted by email"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
