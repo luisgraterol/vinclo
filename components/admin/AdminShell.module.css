@@ -2,7 +2,7 @@
 .shell {
   --bg: #f7f8fa; --panel: #fff; --line: #e7e9ee; --ink: #171c24; --muted: #6b7482;
   --side: #fbfbfc; --hover: #f1f3f6; --active: #eceff4; --accent: #1a2f44;
-  --ok: #16875d; --warn: #b26a00; --crit: #d23b2e; --run: #2563c9;
+  --ok: #16875d; --warn: #b26a00; --crit: #d23b2e; --run: #2563c9; --gold: #b8935a;
   display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 100vh;
   background: var(--bg); color: var(--ink);
   font: 400 13px/1.45 var(--font-geist), system-ui, sans-serif;
@@ -12,7 +12,7 @@
 .shell[data-theme='dark'] {
   --bg: #0c1117; --panel: #131a22; --line: #222c38; --ink: #e8edf3; --muted: #8795a6;
   --side: #0f151c; --hover: #18212b; --active: #1c2733; --accent: #9cc0e6;
-  --ok: #43c595; --warn: #e3a640; --crit: #f0786a; --run: #6aa9e8;
+  --ok: #43c595; --warn: #e3a640; --crit: #f0786a; --run: #6aa9e8; --gold: #d3b27a;
   color-scheme: dark;
 }
 .side {

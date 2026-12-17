@@ -216,7 +216,7 @@ data "aws_iam_policy_document" "web_read" {
 
   statement {
     sid       = "ListPipelineRuns"
-    actions   = ["states:ListExecutions"]
+    actions   = ["states:ListExecutions", "states:DescribeStateMachine"]
     resources = [var.pipeline_state_machine_arn]
   }
 }
