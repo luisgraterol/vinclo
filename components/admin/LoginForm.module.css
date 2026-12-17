@@ -1,0 +1,44 @@
+/* Login screen. Same tokens and type as the admin shell, so it feels like one product. */
+.page {
+  --bg: #f7f8fa; --panel: #fff; --line: #e7e9ee; --ink: #171c24; --muted: #6b7482;
+  --accent: #1a2f44; --ok: #16875d; --crit: #d23b2e; --run: #2563c9;
+  min-height: 100vh; display: grid; place-items: center; padding: 24px 16px;
+  background: var(--bg); color: var(--ink);
+  font: 400 13px/1.45 var(--font-geist), system-ui, sans-serif;
+  color-scheme: light;
+}
+.page[data-theme='dark'] {
+  --bg: #0c1117; --panel: #131a22; --line: #222c38; --ink: #e8edf3; --muted: #8795a6;
+  --accent: #9cc0e6; --ok: #43c595; --crit: #f0786a; --run: #6aa9e8;
+  color-scheme: dark;
+}
+.card {
+  width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 28px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 8px 24px rgba(16, 24, 40, 0.06);
+}
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 13.5px; letter-spacing: -0.01em; }
+.brand small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.logo { width: 24px; height: 24px; border-radius: 6px; background: var(--accent); color: var(--panel); display: grid; place-items: center; font-weight: 600; font-size: 12px; }
+.card h1 { margin: 6px 0 0; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; }
+.lede { margin: -8px 0 2px; color: var(--muted); }
+.lede b { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.card label { display: flex; flex-direction: column; gap: 5px; font-weight: 500; }
+.card input:not([type='hidden']) {
+  height: 36px; padding: 0 10px; font: inherit; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.card input:not([type='hidden']):focus-visible { outline: 2px solid var(--run); outline-offset: 0; border-color: transparent; }
+.primary {
+  height: 36px; margin-top: 4px; font: inherit; font-weight: 600; cursor: pointer;
+  color: var(--panel); background: var(--accent); border: 0; border-radius: 6px;
+}
+.primary:hover:not(:disabled) { filter: brightness(1.1); }
+.primary:disabled { opacity: 0.6; cursor: progress; }
+.primary:focus-visible, .link:focus-visible { outline: 2px solid var(--run); outline-offset: 2px; }
+.link { align-self: center; font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer; padding: 2px 4px; }
+.link:hover { color: var(--ink); text-decoration: underline; }
+.error, .info { margin: 0; padding: 8px 10px; border-radius: 6px; font-weight: 500; }
+.error { color: var(--crit); background: color-mix(in srgb, var(--crit) 10%, transparent); }
+.info { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.hint { margin: -4px 0 0; color: var(--muted); font-size: 12px; }

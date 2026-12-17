@@ -47,12 +47,12 @@ tests/               # unit tests (Vitest)
 ## Admin
 
 `/admin` is an internal operations tool (the Monitor view: AWS alerts and pipeline runs). Users live in
-Amazon Cognito (`infra/modules/admin-auth`): there is no public sign-up, MFA with an authenticator app is
-required, and the site signs users in with the hosted login (authorization code + PKCE). The session is the
-Cognito ID token in an httpOnly cookie, verified by `proxy.ts` on every `/admin` and `/api/admin` request.
+Amazon Cognito (`infra/modules/admin-auth`): there is no public sign-up and no MFA. The site has its own
+login screen (`/admin/login`: sign in, first-login password, reset by email code) that talks to Cognito from
+the server. The session is the Cognito ID token in an httpOnly cookie, verified by `proxy.ts` on every
+`/admin` and `/api/admin` request.
 
-Set `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` and `COGNITO_DOMAIN` (see `.env.example`); without them the
-admin answers 503. To invite someone:
+Set `COGNITO_USER_POOL_ID` and `COGNITO_CLIENT_ID` (see `.env.example`); without them the admin answers 503. To invite someone:
 
 ```sh
 aws cognito-idp admin-create-user --user-pool-id <pool id> --username person@vinclorealestate.com \

@@ -1,8 +1,8 @@
 data "aws_region" "current" {}
 
-# Usuarios del admin. Solo los crea un administrador (no hay registro público) y todos
-# deben usar MFA con app autenticadora (TOTP). El tier Essentials queda dentro del free tier
-# de 10.000 usuarios activos al mes.
+# Usuarios del admin. Solo los crea un administrador (no hay registro público). Sin MFA: son
+# pocos usuarios internos con contraseña larga y Cognito bloquea los intentos repetidos. El tier
+# Essentials queda dentro del free tier de 10.000 usuarios activos al mes.
 resource "aws_cognito_user_pool" "this" {
   name                = var.name
   user_pool_tier      = "ESSENTIALS"
@@ -10,20 +10,16 @@ resource "aws_cognito_user_pool" "this" {
 
   username_attributes      = ["email"]
   auto_verified_attributes = ["email"]
-  mfa_configuration        = "ON"
+  mfa_configuration        = "OFF"
 
   admin_create_user_config {
     allow_admin_create_user_only = true
 
     invite_message_template {
       email_subject = "Your Vinclo Ops access"
-      email_message = "You have been invited to Vinclo Ops. Sign in with username {username} and temporary password {####}. You will be asked to set a new password and to register an authenticator app."
+      email_message = "You have been invited to Vinclo Ops. Sign in at https://www.vinclorealestate.com/admin with the email {username} and the temporary password {####}. You will be asked to choose your own password."
       sms_message   = "Vinclo Ops: username {username}, temporary password {####}"
     }
-  }
-
-  software_token_mfa_configuration {
-    enabled = true
   }
 
   password_policy {
@@ -48,8 +44,9 @@ resource "aws_cognito_user_pool_domain" "this" {
   user_pool_id = aws_cognito_user_pool.this.id
 }
 
-# Cliente público con PKCE: el sitio intercambia el código en el servidor y no hay
-# ningún secreto que guardar.
+# Cliente público (sin secreto). El sitio inicia sesión con su propia pantalla de login usando
+# USER_PASSWORD_AUTH desde el servidor. El login alojado (OAuth con PKCE) queda habilitado hasta
+# que se confirme el nuevo y se pueda retirar.
 resource "aws_cognito_user_pool_client" "web" {
   name         = "${var.name}-web"
   user_pool_id = aws_cognito_user_pool.this.id
@@ -62,7 +59,7 @@ resource "aws_cognito_user_pool_client" "web" {
   callback_urls                        = var.callback_urls
   logout_urls                          = var.logout_urls
 
-  explicit_auth_flows           = ["ALLOW_REFRESH_TOKEN_AUTH"]
+  explicit_auth_flows           = ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
 

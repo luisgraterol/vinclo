@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { SESSION_COOKIE, authConfig, verifySession } from '@/lib/admin/auth';
 
-// Guards everything under /admin. The login, callback and logout handlers stay public.
-const PUBLIC = new Set(['/admin/login', '/admin/callback', '/admin/logout']);
+// Guards everything under /admin. The login screen and logout stay public.
+const PUBLIC = new Set(['/admin/login', '/admin/logout']);
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
