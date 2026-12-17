@@ -173,6 +173,11 @@ def created_by_sync(current: dict, spec: DatasetSpec) -> bool:
     return current.get(prop) == value
 
 
+def untouched(current: dict, spec: DatasetSpec) -> bool:
+    """A record the sync created and nobody has started to work."""
+    return created_by_sync(current, spec) and current.get(spec.status_property) == spec.new_status
+
+
 def _merge(row: dict[str, str], current: dict, spec: DatasetSpec) -> dict[str, str]:
     """Properties to send for an existing record: facts always, the rest only into blanks.
 
@@ -181,7 +186,15 @@ def _merge(row: dict[str, str], current: dict, spec: DatasetSpec) -> dict[str, s
     ours = created_by_sync(current, spec)
     owned = owned_properties(spec)
     out: dict[str, str] = {}
+    follows_file = untouched(current, spec)
+    if follows_file:
+        # Nobody has worked this record yet: the file decides, empty values included.
+        for name in spec.owned_while_new:
+            if name in row and row[name] != (current.get(name) or ""):
+                out[name] = row[name]
     for name, value in row.items():
+        if follows_file and name in spec.owned_while_new:
+            continue  # handled above
         if not value:
             continue  # never blank out a field
         if not ours and name not in owned:

@@ -47,6 +47,12 @@ por dueño, identificado por `vinclo_lead_key` (propiedad de valor único).
 - Datos de las fuentes (propiedad, unidades, licencia, `vinclo_last_seen`…) se refrescan cada
   semana; el resto solo llena campos vacíos. Owner (Rafael) y Lead Status "On list" solo al crear.
   Nunca toca Outcome, Sequence day, notas ni actividades.
+- **El teléfono sigue al archivo verificado** (también para borrarlo) y el Tier con él, mientras el
+  contacto lo haya creado `crm-sync` y su Lead Status siga en "On list" (`NEW`). Cuando una
+  persona cambia el estado, el teléfono pasa a ser suyo y la sincronización ya no lo toca.
+- **Verificación final:** al terminar lee HubSpot de vuelta y lo compara con el archivo y con la
+  hoja de llamadas (`exports/callsheet/`): toda unidad de la hoja debe tener su contacto, con el
+  mismo teléfono. Si algo no coincide la tarea sale con código 3 y el pipeline avisa.
 - Un contacto manual sin `vinclo_lead_key` con el mismo teléfono se reutiliza en vez de duplicarse.
 - El token vive en SSM (`/vinclo/crm-sync/hubspot-token`); local: `HUBSPOT_TOKEN`.
 
