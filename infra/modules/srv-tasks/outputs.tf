@@ -27,3 +27,8 @@ output "run_task_parameter_name" {
   description = "Nombre del parámetro SSM con la config para run-task."
   value       = aws_ssm_parameter.run_task.name
 }
+
+output "pipeline_state_machine_arn" {
+  description = "ARN de la máquina de estados del pipeline semanal."
+  value       = module.pipeline.state_machine_arn
+}

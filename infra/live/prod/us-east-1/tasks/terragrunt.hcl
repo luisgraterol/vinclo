@@ -90,15 +90,40 @@ inputs = {
   # Rafael Graterol: dueño de los contactos que crea crm-sync.
   hubspot_default_owner_id = "166705723"
 
-  # Para agregar un job nuevo: una línea aquí. El módulo envuelve cron en cron(...).
-  # Ordered by time so each job's inputs exist before it runs: raw sources first, then the
-  # county enrichment that reads DBPR, then normalize. Sunbiz is heavy and only enriches names.
-  schedules = {
-    nashville-str-permits = { task = "web-extractor", cron = "0 6 ? * MON *", command = ["web-extractor", "--job", "nashville-str-permits"] }
-    dbpr-fl-lodging       = { task = "web-extractor", cron = "0 6 ? * MON *", command = ["web-extractor", "--job", "dbpr-fl-lodging"] }
-    sunbiz-fl             = { task = "web-extractor", cron = "0 5 ? * MON *", command = ["web-extractor", "--job", "sunbiz-fl"] }
-    miami-dade-parcels    = { task = "web-extractor", cron = "0 7 ? * MON *", command = ["web-extractor", "--job", "miami-dade-parcels"] }
-    leads                 = { task = "normalize", cron = "0 10 ? * MON *", command = ["normalize", "--dataset", "leads"] }
-    crm-sync-leads        = { task = "crm-sync", cron = "0 11 ? * MON *", command = ["crm-sync", "--dataset", "leads"] }
+  alerts_topic_arn = dependency.ecs_cluster.outputs.alerts_topic_arn
+
+  # Pipeline semanal (Step Functions). Etapas en orden; los pasos de una etapa corren en
+  # paralelo y la siguiente etapa arranca solo si todos terminaron bien. Si algo falla, se
+  # detiene todo y llega un correo. Para agregar un job: un paso en la etapa que corresponda.
+  # Los nombres de etapas y pasos deben ser únicos en todo el pipeline.
+  pipeline = {
+    cron = "0 5 ? * MON *" # lunes 5:00, America/Chicago
+    stages = [
+      {
+        name = "Extract"
+        steps = {
+          dbpr-fl-lodging       = { task = "web-extractor", command = ["web-extractor", "--job", "dbpr-fl-lodging"] }
+          nashville-str-permits = { task = "web-extractor", command = ["web-extractor", "--job", "nashville-str-permits"] }
+        }
+      },
+      {
+        # Lee las direcciones de DBPR.
+        name  = "Enrich-Parcels"
+        steps = { miami-dade-parcels = { task = "web-extractor", command = ["web-extractor", "--job", "miami-dade-parcels"] } }
+      },
+      {
+        # Lee los nombres de DBPR y de las parcelas.
+        name  = "Enrich-Officers"
+        steps = { sunbiz-fl = { task = "web-extractor", command = ["web-extractor", "--job", "sunbiz-fl"] } }
+      },
+      {
+        name  = "Normalize"
+        steps = { normalize-leads = { task = "normalize", command = ["normalize", "--dataset", "leads"] } }
+      },
+      {
+        name  = "CRM-Sync"
+        steps = { crm-sync-leads = { task = "crm-sync", command = ["crm-sync", "--dataset", "leads"] } }
+      },
+    ]
   }
 }

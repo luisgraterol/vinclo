@@ -10,14 +10,14 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: Task de ECS a correr
+        description: Task de ECS a correr, o "pipeline" para el pipeline semanal completo
         type: choice
-        options: [web-extractor, normalize, crm-sync]
+        options: [pipeline, web-extractor, normalize, crm-sync]
         required: true
       args:
-        description: 'Argumentos, ej. "--job nashville-str-permits" o "--dataset leads"'
+        description: 'Argumentos, ej. "--job nashville-str-permits" o "--dataset leads" (vacío para pipeline)'
         type: string
-        required: true
+        required: false
 
 permissions:
   contents: read
@@ -105,7 +105,15 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/gha-vinclo-tasks
           aws-region: ${{ env.AWS_REGION }}
+      - name: aws stepfunctions start-execution
+        if: inputs.task == 'pipeline'
+        run: |
+          cfg=$(aws ssm get-parameter --name /vinclo/tasks/run-task --query Parameter.Value --output text)
+          aws stepfunctions start-execution \
+            --state-machine-arn "$(jq -r .pipeline <<<"$cfg")" \
+            --query executionArn --output text
       - name: aws ecs run-task
+        if: inputs.task != 'pipeline'
         env:
           TASK: ${{ inputs.task }}
           ARGS: ${{ inputs.args }}
