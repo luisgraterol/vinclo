@@ -17,13 +17,16 @@ variable "timezone" {
 variable "stages" {
   description = <<-EOT
     Etapas en orden. Los pasos de una etapa corren en paralelo; la etapa siguiente arranca solo
-    cuando todos terminan bien. Si un paso falla (tras un reintento), el pipeline se detiene.
+    cuando todos terminan bien. Si un paso falla (tras un reintento), el pipeline se detiene,
+    salvo que el paso tenga allow_failure = true: entonces se sigue con la última extracción
+    buena de ese job (la tarea fallida igual avisa por correo).
   EOT
   type = list(object({
     name = string
     steps = map(object({
-      task    = string       # clave de task_definition_arns
-      command = list(string) # comando del contenedor
+      task          = string                # clave de task_definition_arns
+      command       = list(string)          # comando del contenedor
+      allow_failure = optional(bool, false) # true: si falla, el pipeline sigue
     }))
   }))
 

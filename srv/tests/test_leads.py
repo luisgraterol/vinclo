@@ -286,3 +286,24 @@ def test_lead_key_is_stable_and_separates_namesakes():
     # An entity is the same contact wherever its mail goes.
     assert lead_key("miami", "SUN LLC", "1 A ST", "1") == lead_key("miami", "Sun, L.L.C.", "", "")
     assert lead_key("miami", "SUN LLC", "", "") != lead_key("nashville", "SUN LLC", "", "")
+
+
+def test_stale_source_is_used_with_a_warning(tmp_path, caplog):
+    write_raw(
+        tmp_path,
+        "dbpr-fl-lodging",
+        date(2026, 11, 1),
+        "060000-aaaaaa",
+        [dbpr("SUN LLC", "100 OCEAN DR", "UNIT 5")],
+    )
+    write_raw(
+        tmp_path,
+        "miami-dade-parcels",
+        RUN,
+        "060000-bbbbbb",
+        [parcel("F1", "100 OCEAN DR", "5", "SUN LLC")],
+    )
+    with caplog.at_level("WARNING"):
+        _, rows = build(LocalStorage(tmp_path), RUN)
+    assert len(rows) == 1
+    assert "dbpr-fl-lodging: using the extraction of 2026-11-01 (30 days old)" in caplog.text
