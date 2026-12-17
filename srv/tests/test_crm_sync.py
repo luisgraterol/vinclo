@@ -278,7 +278,19 @@ def test_run_passes_when_everything_matches(tmp_path):
     assert run(args(tmp_path), FakeClient({"mia-1": ok})) == 0
 
 
-def test_run_fails_when_a_call_sheet_owner_is_missing_from_hubspot(tmp_path):
+def test_call_sheet_owner_without_a_contact_is_flagged_for_a_person(tmp_path, caplog):
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
+    write_callsheet(
+        tmp_path,
+        [{"vinclo_lead_key": "mia-1", "phone": "3055551234", "owner_of_record": "ACME LLC"}],
+    )
+    assert run(args(tmp_path), FakeClient()) == 0  # the sync cannot fix it: a person has to
+    assert "needs a person" in caplog.text and "ACME LLC" in caplog.text
+
+
+def test_manual_contact_with_another_phone_is_flagged_not_failed(tmp_path, caplog):
     write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
     write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
-    assert run(args(tmp_path), FakeClient()) == 3  # created in this run, but not read back here
+    manual = record("11", **row(phone="3055550000", vinclo_last_seen=TODAY), hs_lead_status="NEW")
+    assert run(args(tmp_path), FakeClient({"mia-1": manual})) == 0
+    assert "manual contact" in caplog.text
