@@ -77,8 +77,8 @@ poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --create
   con su razón (sin dirección, sin cuartos/baños, sin teléfono, teléfono compartido, DNC).
   Nashville queda fuera mientras su fuente no traiga cuartos y baños.
 - El token vive en SSM (`/vinclo/phone-enrich/tracerfy-token`); local: `TRACERFY_TOKEN`.
-- Es `allow_failure` en el pipeline: si falla, no se actualiza el export de leads de ese día
-  (`crm-sync` carga los leads tal como los dejó `normalize`, con los teléfonos sin verificar).
+- No es `allow_failure`: si falla, el pipeline se detiene antes de `crm-sync` y llega la alerta.
+  Así HubSpot, la hoja y S3 nunca quedan con teléfonos distintos ni con números sin verificar.
 
 ## Agregar un job
 

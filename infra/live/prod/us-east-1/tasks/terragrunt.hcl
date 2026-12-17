@@ -127,11 +127,12 @@ inputs = {
         }
       },
       {
-        # Busca teléfono (Tracerfy + DNC) a los dueños que no tienen, lo deja en el export de
-        # leads (que lee CRM-Sync) y arma la hoja de llamadas por unidad para Rafael.
-        # allow_failure: sin Tracerfy igual llegan los leads a HubSpot, solo sin el teléfono extra.
+        # Verifica los teléfonos (DNC, sin repetidos), busca los que faltan en Tracerfy, deja el
+        # resultado en el export de leads (que lee CRM-Sync) y arma la hoja de llamadas de Rafael.
+        # Sin allow_failure a propósito: si falla, nada llega a HubSpot, para que HubSpot, la hoja
+        # y AWS nunca queden con teléfonos distintos (ni con números sin verificar).
         name  = "Enrich-Phones"
-        steps = { phone-enrich-leads = { task = "phone-enrich", command = ["phone-enrich", "--dataset", "leads"], allow_failure = true } }
+        steps = { phone-enrich-leads = { task = "phone-enrich", command = ["phone-enrich", "--dataset", "leads"] } }
       },
       {
         name  = "CRM-Sync"
