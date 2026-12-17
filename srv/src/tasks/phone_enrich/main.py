@@ -122,7 +122,7 @@ def write_csv(storage: Storage, key: str, columns: list[str], rows: list[dict[st
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "out.csv"
         with path.open("w", newline="", encoding="utf-8") as fh:
-            writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="raise")
+            writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(rows)
         storage.put_file(path, key, "text/csv")

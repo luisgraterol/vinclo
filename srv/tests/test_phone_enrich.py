@@ -249,3 +249,14 @@ def test_max_verify_caps_the_scrub(tmp_path):
     client = FakeClient()
     st.run(args(tmp_path, max_verify=1), client)
     assert len(client.scrubbed) == 1 and len(sheet(tmp_path)) == 1
+
+
+def test_write_csv_drops_columns_an_older_cache_carried(tmp_path):
+    from common.storage import storage_from_uri
+    from tasks.phone_enrich.main import PHONES_COLUMNS, read_csv, write_csv
+
+    storage = storage_from_uri(str(tmp_path))
+    old = dict.fromkeys(PHONES_COLUMNS, "") | {"vinclo_lead_key": "mia-1", "callable": "4"}
+    write_csv(storage, "enrichment/phones/phones-latest.csv", PHONES_COLUMNS, [old])
+    columns, rows = read_csv(storage, "enrichment/phones/phones-latest.csv")
+    assert columns == PHONES_COLUMNS and rows[0]["vinclo_lead_key"] == "mia-1"
