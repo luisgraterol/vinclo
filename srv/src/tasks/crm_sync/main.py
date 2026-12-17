@@ -18,8 +18,8 @@ from datetime import UTC, date, datetime, timedelta
 from common.logs import setup_logging
 from common.paths import latest_export_key
 from common.storage import storage_from_uri
-from tasks.crm_sync.datasets import DATASETS
-from tasks.crm_sync.hubspot import HubSpotClient, plan, validate
+from tasks.crm_sync.datasets import DATASETS, phone_key
+from tasks.crm_sync.hubspot import HubSpotClient, plan, untouched, validate
 
 log = logging.getLogger("crm-sync")
 
@@ -61,6 +61,52 @@ def is_stale(rows: list[dict[str, str]], today: date, max_age_days: int) -> bool
     if not newest:
         return False  # dataset without a date column: nothing to check
     return date.fromisoformat(newest) < today - timedelta(days=max_age_days)
+
+
+CALLSHEET_KEYS = {"leads": "exports/callsheet/callsheet-latest.csv"}
+
+
+def read_callsheet(downstream_uri: str, dataset: str) -> list[dict[str, str]]:
+    key = CALLSHEET_KEYS.get(dataset)
+    storage = storage_from_uri(downstream_uri)
+    if not key or key not in storage.list_keys(key):
+        return []
+    return list(csv.DictReader(io.StringIO(storage.read_bytes(key).decode("utf-8"))))
+
+
+def reconcile(
+    client: HubSpotClient,
+    spec,
+    rows: list[dict[str, str]],
+    callsheet: list[dict[str, str]],
+    read_props: list[str],
+) -> list[str]:
+    """Read HubSpot back and list what disagrees with the file or the call sheet.
+
+    - Every call sheet owner must exist in HubSpot, with the call sheet's phone while nobody has
+      started working the record.
+    - Every untouched record the sync owns must carry the file's phone.
+    """
+    keys = sorted({r[spec.id_property] for r in rows})
+    sent = set(keys)
+    sheet = {r[spec.id_property]: r for r in callsheet if r[spec.id_property] in sent}
+    records = client.read_by_ids(spec.object_type, spec.id_property, keys, read_props)
+    wanted = {r[spec.id_property]: r for r in rows}
+    out: list[str] = []
+    for key in sorted(sheet):
+        record = records.get(key)
+        if record is None:
+            out.append(f"{key}: in the call sheet, not in HubSpot")
+        elif untouched(record["properties"], spec) and phone_key(
+            record["properties"].get("phone")
+        ) != phone_key(sheet[key]["phone"]):
+            out.append(f"{key}: call sheet phone {sheet[key]['phone']}, HubSpot has another")
+    for key, record in records.items():
+        if key in sheet or not untouched(record["properties"], spec):
+            continue
+        if phone_key(record["properties"].get("phone")) != phone_key(wanted[key].get("phone")):
+            out.append(f"{key}: HubSpot has a phone the file does not (or vice versa)")
+    return out
 
 
 def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
@@ -110,7 +156,9 @@ def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
     if owner_id:
         defaults["hubspot_owner_id"] = owner_id
 
-    read_props = sorted(set(columns) | {"mobilephone", "contact_source", spec.created_by[0]})
+    read_props = sorted(
+        set(columns) | {"mobilephone", "contact_source", spec.created_by[0], spec.status_property}
+    )
     keys = [r[spec.id_property] for r in rows]
     existing: dict[str, dict] = {}
     if id_exists:
@@ -142,7 +190,15 @@ def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
 
     client.create(spec.object_type, todo.creates)
     client.update(spec.object_type, todo.updates)
-    log.info("done")
+    mismatches = reconcile(
+        client, spec, rows, read_callsheet(args.downstream, args.dataset), read_props
+    )
+    if mismatches:
+        for line in mismatches[:15]:
+            log.error("out of sync: %s", line)
+        log.error("%d records differ from the file or the call sheet", len(mismatches))
+        return 3
+    log.info("done: HubSpot matches the file and the call sheet")
     return 0
 
 

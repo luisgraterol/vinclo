@@ -229,3 +229,56 @@ def test_record_created_by_people_only_gets_the_sync_properties():
             "properties": {"vinclo_owner_of_record": "SUN LLC", "vinclo_last_seen": "2026-12-14"},
         }
     ]
+
+
+def test_untouched_record_follows_the_file_even_to_empty():
+    current = synced("11", **row(phone="3055550000", vinclo_tier="a"), hs_lead_status="NEW")
+    todo = plan([row(phone="", vinclo_tier="b")], LEADS, {"mia-1": current}, [], {})
+    assert todo.updates == [{"id": "11", "properties": {"phone": "", "vinclo_tier": "b"}}]
+
+
+def test_record_a_person_started_working_keeps_its_phone():
+    current = synced("11", **row(phone="3055550000"), hs_lead_status="ATTEMPTED_TO_CONTACT")
+    todo = plan([row(phone="", vinclo_tier="b")], LEADS, {"mia-1": current}, [], {})
+    assert todo.updates == [] and todo.unchanged == 1
+
+
+def test_record_not_created_by_the_sync_is_never_rewritten():
+    current = record("11", **row(phone="3055550000"), hs_lead_status="NEW")
+    todo = plan([row(phone="", vinclo_tier="b")], LEADS, {"mia-1": current}, [], {})
+    assert all("phone" not in u["properties"] for u in todo.updates)
+
+
+def write_callsheet(tmp_path, rows):
+    path = tmp_path / "exports/callsheet/callsheet-latest.csv"
+    path.parent.mkdir(parents=True)
+    with path.open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def test_run_fails_when_hubspot_and_call_sheet_disagree(tmp_path):
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
+    write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
+    # HubSpot kept an old phone on a record nobody worked, and the sync could not fix it.
+    stuck = synced("11", **row(phone="3055559999", vinclo_last_seen=TODAY), hs_lead_status="NEW")
+
+    class Stuck(FakeClient):
+        def update(self, _, inputs):  # the write is lost
+            pass
+
+    assert run(args(tmp_path), Stuck({"mia-1": stuck})) == 3
+
+
+def test_run_passes_when_everything_matches(tmp_path):
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
+    write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
+    ok = synced("11", **row(vinclo_last_seen=TODAY), hs_lead_status="NEW")
+    assert run(args(tmp_path), FakeClient({"mia-1": ok})) == 0
+
+
+def test_run_fails_when_a_call_sheet_owner_is_missing_from_hubspot(tmp_path):
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
+    write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
+    assert run(args(tmp_path), FakeClient()) == 3  # created in this run, but not read back here

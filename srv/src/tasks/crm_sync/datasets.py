@@ -37,6 +37,12 @@ class DatasetSpec:
     created_by: tuple[str, str] = ("hs_object_source_detail_1", "crm-sync")
     # On records the sync created, every other CSV column is filled only when empty, so names,
     # phones or tiers corrected by hand are never overwritten.
+    # Exception: these properties always follow the file (even to empty) while nobody has started
+    # working the record, i.e. its status is still `new_status`. Once a person changes the status,
+    # they are theirs. For leads: the verified phone and the tier that depends on it.
+    owned_while_new: frozenset[str] = frozenset()
+    status_property: str = "hs_lead_status"
+    new_status: str = "NEW"
 
 
 _DIGITS = re.compile(r"\D+")
@@ -80,6 +86,7 @@ LEADS = DatasetSpec(
             "vinclo_last_seen",
         }
     ),
+    owned_while_new=frozenset({"phone", "vinclo_tier"}),
     # "On list"; the owner (Rafael) comes from HUBSPOT_DEFAULT_OWNER_ID at run time.
     create_defaults={"hs_lead_status": "NEW"},
     match_ids=lead_match_ids,
