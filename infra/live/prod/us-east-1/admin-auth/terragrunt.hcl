@@ -9,11 +9,11 @@ terraform {
 inputs = {
   # Production plus local development. Preview deployments are not registered.
   callback_urls = [
-    "https://vinclorealestate.com/admin/callback",
+    "https://www.vinclorealestate.com/admin/callback",
     "http://localhost:3000/admin/callback",
   ]
   logout_urls = [
-    "https://vinclorealestate.com/admin/login",
+    "https://www.vinclorealestate.com/admin/login",
     "http://localhost:3000/admin/login",
   ]
 }
