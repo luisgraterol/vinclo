@@ -172,12 +172,13 @@ class Unit:
     licensed_to_another: bool = False
     lives_far: bool = False
     source_urls: tuple[str, ...] = ()
+    ref: str = ""  # public record id: "Folio 0232..." or "Permit 2021..."
 
     def line(self) -> str:
         rooms = ""
         if self.bedrooms or self.bathrooms:
             rooms = f" ({self.bedrooms or '?'} bd / {self.bathrooms or '?'} ba)"
-        return self.address + rooms
+        return self.address + rooms + (f" · {self.ref}" if self.ref else "")
 
 
 @dataclass
@@ -359,6 +360,7 @@ def miami_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
             licensed_to_another=owner_key(licensee) != owner_key(p.owner),
             lives_far=bool(p.mailing_city) and norm_city(p.mailing_city) != norm_city(p.site_city),
             source_urls=(DBPR_FILE_URL, p.source_url),
+            ref=f"Folio {p.folio}" if p.folio else "",
         )
     log.info("miami: %d of %d DBPR records matched a county parcel", matched, len(dbpr))
 
@@ -421,6 +423,7 @@ def nashville_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
                 and bool(mailing_city)
                 and norm_city(mailing_city) != norm_city(row.get("City")),
                 source_urls=(record["source_url"],),
+                ref=f"Permit {row['Permit__']}" if row.get("Permit__") else "",
             )
         )
 

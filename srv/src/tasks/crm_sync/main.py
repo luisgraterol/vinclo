@@ -110,24 +110,27 @@ def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
     if owner_id:
         defaults["hubspot_owner_id"] = owner_id
 
-    read_props = sorted(set(columns) | {"mobilephone"})
+    read_props = sorted(set(columns) | {"mobilephone", "contact_source"})
     keys = [r[spec.id_property] for r in rows]
     existing: dict[str, dict] = {}
     if id_exists:
         existing = client.read_by_ids(spec.object_type, spec.id_property, keys, read_props)
     unkeyed: list[dict] = []
-    if spec.match_by_phone:
+    if spec.match_ids:
         no_key = spec.id_property if id_exists else None  # no id property yet: every record
         unkeyed = client.without_property(spec.object_type, no_key, read_props)
     todo = plan(rows, spec, existing, unkeyed, defaults)
     log.info(
-        "%s: %d rows -> %d create, %d update (%d matched by phone), %d unchanged",
+        "%s: %d rows -> %d create, %d update (%d attached to existing records), %d unchanged, "
+        "%d skipped (already grouped in an existing record), %d skipped (match several records)",
         args.dataset,
         len(rows),
         len(todo.creates),
         len(todo.updates),
-        todo.matched_by_phone,
+        todo.matched,
         todo.unchanged,
+        todo.covered,
+        todo.ambiguous,
     )
     if args.dry_run:
         for sample in todo.creates[:2]:

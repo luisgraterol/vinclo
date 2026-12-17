@@ -39,10 +39,16 @@ data "aws_iam_policy_document" "crm_sync" {
   }
 }
 
-# Token de la app privada de HubSpot. Terraform crea el parámetro con un valor de relleno y
-# nunca lo vuelve a tocar: el token real se carga a mano con
+# Service Key de HubSpot (Development > Keys > Service keys). Terraform crea el parámetro con un
+# valor de relleno y nunca lo vuelve a tocar: la key real se carga a mano con
 #   aws ssm put-parameter --name /vinclo/crm-sync/hubspot-token --type SecureString --overwrite --value ...
 # Parameter Store estándar es gratis (Secrets Manager cobra por secreto).
+# El parámetro se creó a mano antes del primer apply: el import lo adopta sin tocar su valor.
+import {
+  to = aws_ssm_parameter.hubspot_token
+  id = "/vinclo/crm-sync/hubspot-token"
+}
+
 resource "aws_ssm_parameter" "hubspot_token" {
   name  = "/vinclo/crm-sync/hubspot-token"
   type  = "SecureString"

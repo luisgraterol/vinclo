@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import time
 import urllib.error
 import urllib.request
@@ -158,21 +157,15 @@ def validate(
 
 # -------------------------------------------------------------------- plan
 
-_DIGITS = re.compile(r"\D+")
-
-
-def phone_key(value: str | None) -> str:
-    """Last 10 digits, so +1 (305) 555-1234 and 3055551234 compare equal."""
-    digits = _DIGITS.sub("", value or "")
-    return digits[-10:] if len(digits) >= 10 else ""
-
 
 @dataclass
 class Plan:
     creates: list[dict] = field(default_factory=list)
     updates: list[dict] = field(default_factory=list)  # {"id", "properties"}
     unchanged: int = 0
-    matched_by_phone: int = 0
+    matched: int = 0  # attached to an existing record that had no id yet
+    covered: int = 0  # skipped: an existing record already holds several of these rows
+    ambiguous: int = 0  # skipped: matches several existing records
 
 
 def _merge(row: dict[str, str], current: dict, spec: DatasetSpec) -> dict[str, str]:
@@ -197,25 +190,44 @@ def plan(
     unkeyed: list[dict],
     create_defaults: dict[str, str],
 ) -> Plan:
-    result = Plan()
-    by_phone: dict[str, list[dict]] = {}
-    if spec.match_by_phone:
-        for record in unkeyed:
-            props = record["properties"]
-            for phone in {phone_key(props.get("phone")), phone_key(props.get("mobilephone"))}:
-                if phone:
-                    by_phone.setdefault(phone, []).append(record)
-    claimed: set[str] = set()
+    """Create, update or skip each row. Never duplicates a record people already work on.
 
-    for row in rows:
-        key = row[spec.id_property]
-        record = existing.get(key)
-        if record is None and spec.match_by_phone:
-            candidates = by_phone.get(phone_key(row.get("phone")), [])
-            if len(candidates) == 1 and candidates[0]["id"] not in claimed:
-                record = candidates[0]
-                claimed.add(record["id"])
-                result.matched_by_phone += 1
+    A row without a keyed record is matched to unkeyed records by `spec.match_ids`:
+    one row <-> one record: attach (the record gets the id property);
+    one record <-> several rows (an older list grouped them): skip the rows, the record stays;
+    one row <-> several records: skip it, a person has to merge them.
+    """
+    result = Plan()
+    index: dict[str, set[str]] = {}
+    records = {r["id"]: r for r in unkeyed}
+    if spec.match_ids:
+        for record in unkeyed:
+            for ident in spec.match_ids(record["properties"]):
+                index.setdefault(ident, set()).add(record["id"])
+
+    def candidates(row: dict[str, str]) -> set[str]:
+        if not spec.match_ids or row[spec.id_property] in existing:
+            return set()
+        return set().union(*(index.get(i, set()) for i in spec.match_ids(row)))
+
+    row_matches = [candidates(row) for row in rows]
+    rows_per_record: dict[str, int] = {}
+    for found in row_matches:
+        for rid in found:
+            rows_per_record[rid] = rows_per_record.get(rid, 0) + 1
+
+    for row, found in zip(rows, row_matches, strict=True):
+        record = existing.get(row[spec.id_property])
+        if record is None and found:
+            if len(found) > 1:
+                result.ambiguous += 1
+                continue
+            rid = next(iter(found))
+            if rows_per_record[rid] > 1:
+                result.covered += 1
+                continue
+            record = records[rid]
+            result.matched += 1
         if record is None:
             props = {k: v for k, v in row.items() if v}
             props.update({k: v for k, v in create_defaults.items() if v})

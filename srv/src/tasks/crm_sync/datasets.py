@@ -7,7 +7,11 @@ merge a row into a record that may already hold work done by people.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
+
+from tasks.normalize.datasets.leads import owner_key
 
 
 @dataclass(frozen=True)
@@ -22,10 +26,37 @@ class DatasetSpec:
     # Properties the sync may create when missing (only with --create-missing-properties).
     # Existing properties are never changed.
     new_properties: tuple[dict, ...] = ()
-    # Attach a row to an existing record without the id property when the phone matches.
-    match_by_phone: bool = False
+    # Identifiers to attach a row to an existing record that has no id property yet (loaded
+    # by hand or by another tool), instead of creating a duplicate. Same function for CSV rows
+    # and CRM records; None disables matching.
+    match_ids: Callable[[dict], set[str]] | None = None
     # Every other CSV column is written on create, or filled only when empty on an existing
     # record, so names, phones or tiers corrected by hand are never overwritten.
+
+
+_DIGITS = re.compile(r"\D+")
+# Public record ids inside vinclo_property: "Folio 0232..." / "Permit 2021..." (and "Permiso",
+# used by the first list loaded by hand).
+_RECORD_REF = re.compile(r"\b(?:Folio|Permit|Permiso)\s+(\d{6,})", re.IGNORECASE)
+
+
+def phone_key(value: str | None) -> str:
+    """Last 10 digits, so +1 (305) 555-1234 and 3055551234 compare equal."""
+    digits = _DIGITS.sub("", value or "")
+    return digits[-10:] if len(digits) >= 10 else ""
+
+
+def lead_match_ids(props: dict) -> set[str]:
+    """Phone, county folio / permit number, and owner name per market."""
+    ids = {f"phone:{p}" for p in (phone_key(props.get(k)) for k in ("phone", "mobilephone")) if p}
+    ids |= {f"record:{n}" for n in _RECORD_REF.findall(props.get("vinclo_property") or "")}
+    market = props.get("vinclo_market") or ""
+    if market and props.get("contact_source") == "cold_list":
+        names = [props.get("vinclo_owner_of_record") or ""]
+        names += (props.get("company") or "").split(" | ")
+        names.append(" ".join(filter(None, [props.get("firstname"), props.get("lastname")])))
+        ids |= {f"name:{market}:{owner_key(n)}" for n in names if n.strip()}
+    return ids
 
 
 LEADS = DatasetSpec(
@@ -46,7 +77,7 @@ LEADS = DatasetSpec(
     ),
     # "On list"; the owner (Rafael) comes from HUBSPOT_DEFAULT_OWNER_ID at run time.
     create_defaults={"hs_lead_status": "NEW"},
-    match_by_phone=True,
+    match_ids=lead_match_ids,
     new_properties=(
         {
             "name": "vinclo_lead_key",

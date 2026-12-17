@@ -2,8 +2,8 @@ import argparse
 import csv
 from datetime import UTC, datetime
 
-from tasks.crm_sync.datasets import LEADS
-from tasks.crm_sync.hubspot import phone_key, plan, validate
+from tasks.crm_sync.datasets import LEADS, phone_key
+from tasks.crm_sync.hubspot import plan, validate
 from tasks.crm_sync.main import run
 
 TODAY = datetime.now(UTC).date().isoformat()
@@ -16,6 +16,7 @@ PROPS = {
     "vinclo_property": {"type": "string"},
     "vinclo_last_seen": {"type": "date"},
     "hs_lead_status": {"type": "enumeration", "options": [{"value": "NEW"}]},
+    "contact_source": {"type": "enumeration", "options": [{"value": "cold_list"}]},
 }
 COLUMNS = ["vinclo_lead_key", "firstname", "phone", "vinclo_tier", "vinclo_property"]
 
@@ -27,6 +28,7 @@ def row(key="mia-1", **kw):
         "phone": "3055551234",
         "vinclo_tier": "a",
         "vinclo_property": "1 OCEAN DR",
+        "contact_source": "cold_list",
     }
     return {**base, **kw}
 
@@ -55,6 +57,7 @@ def test_new_record_gets_create_defaults():
             "firstname": "John",
             "phone": "3055551234",
             "vinclo_property": "1 OCEAN DR",
+            "contact_source": "cold_list",
             "hs_lead_status": "NEW",
             "hubspot_owner_id": "7",
         }
@@ -74,7 +77,14 @@ def test_existing_record_keeps_work_done_by_people():
     assert todo.creates == []
     # Source facts refreshed, blanks filled, hand edits and create defaults untouched.
     assert todo.updates == [
-        {"id": "11", "properties": {"phone": "3055551234", "vinclo_property": "1 OCEAN DR"}}
+        {
+            "id": "11",
+            "properties": {
+                "phone": "3055551234",
+                "vinclo_property": "1 OCEAN DR",
+                "contact_source": "cold_list",
+            },
+        }
     ]
 
 
@@ -87,7 +97,7 @@ def test_unchanged_record_is_not_sent():
 def test_manual_contact_is_matched_by_phone_not_duplicated():
     manual = record("22", firstname="Lynda", phone="+1 (305) 555-1234", mobilephone="")
     todo = plan([row()], LEADS, {}, [manual], {"hs_lead_status": "NEW"})
-    assert todo.creates == [] and todo.matched_by_phone == 1
+    assert todo.creates == [] and todo.matched == 1
     props = todo.updates[0]["properties"]
     assert todo.updates[0]["id"] == "22"
     assert props["vinclo_lead_key"] == "mia-1"
@@ -160,3 +170,42 @@ def test_run_refuses_stale_export_and_schema_mismatch(tmp_path):
     client = FakeClient()
     assert run(args(tmp_path), client) == 1
     assert client.created == []
+
+
+def test_contact_from_an_older_list_is_matched_by_folio_or_owner():
+    old = record(
+        "33",
+        contact_source="cold_list",
+        vinclo_market="miami",
+        company="SUN LLC",
+        vinclo_property="100 OCEAN DR MIAMI BEACH FL 33139 (Folio 0232340570130)",
+    )
+    by_folio = row(phone="", vinclo_property="100 OCEAN DR UNIT 5 · Folio 0232340570130")
+    todo = plan([by_folio], LEADS, {}, [old], {})
+    assert todo.matched == 1 and todo.updates[0]["id"] == "33"
+    by_name = row(phone="", vinclo_market="miami", vinclo_owner_of_record="Sun, L.L.C.")
+    assert plan([by_name], LEADS, {}, [old], {}).matched == 1
+
+
+def test_record_grouping_several_rows_is_kept_and_rows_are_not_created():
+    grouped = record(
+        "44",
+        contact_source="cold_list",
+        vinclo_market="nashville",
+        company="FERN 20A LLC | FERN 20B LLC",
+    )
+    rows = [
+        row("nsh-1", phone="", vinclo_market="nashville", vinclo_owner_of_record="FERN 20A LLC"),
+        row("nsh-2", phone="", vinclo_market="nashville", vinclo_owner_of_record="FERN 20B LLC"),
+        row("nsh-3", phone="", vinclo_market="nashville", vinclo_owner_of_record="OTHER LLC"),
+    ]
+    todo = plan(rows, LEADS, {}, [grouped], {})
+    assert todo.covered == 2 and todo.updates == []
+    assert [c["vinclo_lead_key"] for c in todo.creates] == ["nsh-3"]
+
+
+def test_row_matching_several_records_is_skipped():
+    a = record("1", phone="3055551234")
+    b = record("2", phone="", mobilephone="305-555-1234")
+    todo = plan([row()], LEADS, {}, [a, b], {})
+    assert todo.ambiguous == 1 and todo.creates == [] and todo.updates == []

@@ -177,7 +177,9 @@ def test_miami_entity_row_with_officer(tmp_path):
     assert r["vinclo_lead_key"].startswith("mia-")
     assert r["company"] == "SUN LLC"
     assert (r["firstname"], r["lastname"]) == ("John", "Doe")
-    assert r["vinclo_property"] == "100 OCEAN DR UNIT 5, MIAMI BEACH FL 33139 (2 bd / 2 ba)"
+    assert (
+        r["vinclo_property"] == "100 OCEAN DR UNIT 5, MIAMI BEACH FL 33139 (2 bd / 2 ba) · Folio F1"
+    )
     assert r["phone"] == "3055551234"  # not duplicated
     assert (r["address"], r["city"], r["state"], r["zip"]) == (
         "1 MAIN ST",
