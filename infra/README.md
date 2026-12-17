@@ -20,6 +20,7 @@ Infra de AWS (cuenta única, `us-east-1`) para el proyecto `srv/`: una imagen Do
 | `ecs-cluster` | Cluster `vinclo-cluster`, log group, SNS de alertas y regla EventBridge para tareas fallidas |
 | `tasks` | Task definitions `web-extractor`, `normalize`, `crm-sync` y `phone-enrich`, pipeline semanal (Step Functions), rol CI `gha-vinclo-tasks` y parámetro SSM `/vinclo/tasks/run-task` |
 | `admin-monitor` | Base del admin Monitor: tabla DynamoDB `vinclo-alerts` (TTL 90 días), Lambda `vinclo-monitor-ingest` suscrita al topic SNS de alertas, Lambda `vinclo-monitor-escalate` (cada 15 min; correo de respaldo si una alerta crítica lleva más de 1 hora abierta) y los permisos de lectura que Vercel suma a su rol |
+| `admin-auth` | User pool de Cognito del admin (solo invitación, MFA TOTP obligatorio), cliente web con PKCE y el dominio del login alojado `vinclo-ops` |
 
 Los módulos están en `modules/`; `srv-tasks` compone `ecs-task` y `pipeline`.
 

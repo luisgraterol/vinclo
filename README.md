@@ -21,6 +21,7 @@ app/                 # Next.js routes
   page.tsx           #   public marketing site
   portfolio/         #   portfolio pages
   earnings-gap/      #   Earnings Gap request form
+  admin/             #   internal admin (Cognito sign-in); Monitor view
   api/earnings-gap/  #   form endpoint, starts the Step Functions execution
 components/, lib/    # shared UI and helpers
 srv/                 # Python ECS tasks (see srv/README.md)
@@ -42,3 +43,19 @@ tests/               # unit tests (Vitest)
 ## Earnings Gap form
 
 `/earnings-gap` lets property owners request an earnings gap estimate. The API route starts an execution of the `earnings-gap` state machine in AWS Step Functions; the `earnings_gap` task in `srv/` handles the request and records it in HubSpot.
+
+## Admin
+
+`/admin` is an internal operations tool (the Monitor view: AWS alerts and pipeline runs). Users live in
+Amazon Cognito (`infra/modules/admin-auth`): there is no public sign-up, MFA with an authenticator app is
+required, and the site signs users in with the hosted login (authorization code + PKCE). The session is the
+Cognito ID token in an httpOnly cookie, verified by `proxy.ts` on every `/admin` and `/api/admin` request.
+
+Set `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` and `COGNITO_DOMAIN` (see `.env.example`); without them the
+admin answers 503. To invite someone:
+
+```sh
+aws cognito-idp admin-create-user --user-pool-id <pool id> --username person@vinclorealestate.com \
+  --user-attributes Name=email,Value=person@vinclorealestate.com Name=email_verified,Value=true
+```
+
