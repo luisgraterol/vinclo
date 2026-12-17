@@ -134,7 +134,9 @@ def parse_results(
     results: list[dict[str, str]], dnc: list[dict[str, str]], today: date, label_column: str
 ) -> dict[str, dict[str, str]]:
     """Cache rows by lead key. Callable phones (not DNC, not litigator) come first."""
-    clean = {phone_key(r["phone"]): r.get("is_clean", "").upper() == "Y" for r in dnc}
+    clean = {
+        phone_key(r["phone"]): r.get("is_clean", "").strip().upper().startswith("Y") for r in dnc
+    }
     cache: dict[str, dict[str, str]] = {}
     for row in results:
         key = row.get(label_column) or ""

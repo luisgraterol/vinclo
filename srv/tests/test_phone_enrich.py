@@ -148,3 +148,17 @@ def test_tracerfy_result_headers_are_normalized():
     assert rows == [
         {"label": "k", "address": "1 MAIN", "mobile_1": "3055550002", "landline_1": "3055550003"}
     ]
+
+
+def test_is_clean_accepts_yes_no_as_tracerfy_sends_it():
+    results = [{"label": "k", "primary_phone": "3055550001", "mobile_1": "3055550002"}]
+    dnc = [
+        {"phone": "3055550001", "is_clean": "No"},
+        {"phone": "3055550002", "is_clean": "Yes"},
+    ]
+    entry = st.parse_results(results, dnc, TODAY, "label")["k"]
+    assert (entry["phone_1"], entry["phone_2"], entry["callable"]) == (
+        "3055550002",
+        "3055550001",
+        "1",
+    )
