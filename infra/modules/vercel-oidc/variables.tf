@@ -24,3 +24,9 @@ variable "policy_json" {
   description = "Política IAM inline del rol (p. ej. states:StartExecution)."
   type        = string
 }
+
+variable "extra_policy_jsons" {
+  description = "Políticas IAM adicionales que se unen a policy_json (p. ej. lectura del admin Monitor)."
+  type        = list(string)
+  default     = []
+}

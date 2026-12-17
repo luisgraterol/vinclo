@@ -36,8 +36,12 @@ resource "aws_iam_role" "this" {
   assume_role_policy = data.aws_iam_policy_document.trust.json
 }
 
+data "aws_iam_policy_document" "web" {
+  source_policy_documents = concat([var.policy_json], var.extra_policy_jsons)
+}
+
 resource "aws_iam_role_policy" "this" {
   name   = "vercel-web"
   role   = aws_iam_role.this.id
-  policy = var.policy_json
+  policy = data.aws_iam_policy_document.web.json
 }
