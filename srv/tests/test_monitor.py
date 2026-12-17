@@ -32,8 +32,9 @@ def test_ecs_task_failed():
     assert "exit code 1" in a["detail"] and "phone-enrich --dataset leads" in a["detail"]
     assert a["ts"] == "2026-12-15T11:41:05Z"
     url = a["links"][0]["url"]
-    # Exact stream "<family>/<container>/<task id>", so the link never lands on another task's logs.
-    assert url.endswith("log-group/$252Fecs$252Fvinclo-cluster/log-events/phone-enrich$252Fmain$252Fabc123")
+    # Exact stream "<family>/<container>/<task id>": never another task's logs.
+    group = "log-group/$252Fecs$252Fvinclo-cluster"
+    assert url.endswith(f"{group}/log-events/phone-enrich$252Fmain$252Fabc123")
 
 
 def test_task_failed_to_start_has_no_exit_code():

@@ -85,7 +85,7 @@ def _ecs_task_failed(event: dict, region: str, log_group: str) -> dict:
     task_id = d.get("taskArn", "").rsplit("/", 1)[-1]
     family = d.get("taskDefinitionArn", "task").rsplit("/", 1)[-1].split(":")[0]
     containers = d.get("containers") or []
-    # awslogs names the stream "<stream prefix>/<container name>/<task id>", and the prefix is the family.
+    # awslogs names the stream "<prefix>/<container>/<task id>"; the prefix is the family.
     container = next((c.get("name") for c in containers if c.get("name")), "main")
     stream = f"{family}/{container}/{task_id}"
     failing = next((c for c in containers if c.get("exitCode") not in (0, None)), None)
