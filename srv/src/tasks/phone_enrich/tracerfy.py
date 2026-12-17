@@ -87,9 +87,9 @@ class TracerfyClient:
         queues = json.loads(self._request("GET", "/v1/api/queues/"))
         return next((q for q in queues if q.get("id") == queue_id), None)
 
-    def trace(self, rows: list[dict[str, str]], timeout: float = 1800) -> tuple[int, list[dict]]:
+    def trace(self, rows: list[dict[str, str]], timeout: float = 1800) -> list[dict]:
         """Advanced batch trace (owner found from the address). `rows` need label/address/
-        city/state. Returns (queue_id, result rows); misses come back with empty phones."""
+        city/state. Misses come back with empty phones."""
         fields = {
             "json_data": json.dumps(rows),
             "address_column": "address",
@@ -103,7 +103,7 @@ class TracerfyClient:
         queue_id = queue["queue_id"]
         log.info("tracerfy queue %s: %s rows", queue_id, queue.get("rows_uploaded"))
         done = self._wait(lambda: self._trace_status(queue_id), f"queue {queue_id}", timeout)
-        return queue_id, self._rows(self.download(done["download_url"]))
+        return self._rows(self.download(done["download_url"]))
 
     @staticmethod
     def _rows(text: str) -> list[dict]:
@@ -111,14 +111,12 @@ class TracerfyClient:
         reader = csv.DictReader(io.StringIO(text))
         return [{k.strip().lower().replace("-", "_"): v for k, v in row.items()} for row in reader]
 
-    def dnc_scrub_queue(self, queue_id: int, timeout: float = 1800) -> list[dict]:
-        """Scrub every phone of a finished trace; rows: phone, national_dnc, state_dnc,
-        litigator, is_clean (Y/N)."""
-        scrub = self._json(
-            "POST", "/v2/api/dnc/scrub-from-queue/", {"queue_id": queue_id}, as_json=True
-        )
+    def dnc_scrub(self, phones: list[str], timeout: float = 1800) -> list[dict]:
+        """Scrub phone numbers (1 credit each) against the federal and state DNC lists and the
+        litigator list. Rows: phone, national_dnc, state_dnc, litigator, is_clean (Yes/No)."""
+        scrub = self._json("POST", "/v2/api/dnc/scrub/", {"phones": phones}, as_json=True)
         dnc_id = scrub["dnc_queue_id"]
         done = self._wait(
             lambda: self._json("GET", f"/v2/api/dnc/queue/{dnc_id}"), f"dnc queue {dnc_id}", timeout
         )
-        return list(csv.DictReader(io.StringIO(self.download(done["download_url"]))))
+        return self._rows(self.download(done["download_url"]))

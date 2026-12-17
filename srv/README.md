@@ -55,24 +55,30 @@ poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --dry-ru
 poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --create-missing-properties --limit 20
 ```
 
-## phone-enrich (teléfonos + hoja de llamadas)
+## phone-enrich (teléfonos verificados + hoja de llamadas)
 
-`phone-enrich --dataset leads` corre entre `normalize` y `crm-sync`:
+`phone-enrich --dataset leads` corre entre `normalize` y `crm-sync`. Reglas:
 
-- Busca en Tracerfy (trace *advanced*, 2 créditos por dueño, desde la dirección de su primera
-  unidad) el teléfono de los dueños que no tienen uno de las fuentes públicas, y pasa los números
-  por el scrub de DNC (1 crédito por número). El teléfono nuevo va a `phone` (y Tier A) en
-  `exports/leads/leads-latest.csv`, que carga `crm-sync`. Un número en DNC o litigante nunca se
-  entrega.
-- Cada respuesta queda en `enrichment/phones/phones-latest.csv`: un dueño se paga una sola vez
+- **Solo teléfonos verificados.** Todo número pasa por el scrub de DNC / litigantes de Tracerfy
+  (1 crédito) y vale 30 días (el safe harbor de 31 días de la FTC); después se vuelve a verificar.
+  Los teléfonos de DBPR (registro público) también se verifican, no se asumen buenos.
+- **Sin teléfonos repetidos.** Un número que aparece en dos o más dueños distintos es la línea de
+  una empresa de administración: se descarta para todos (y no se paga su verificación).
+- **Dueños sin teléfono usable** se buscan en Tracerfy (trace *advanced*, 2 créditos, desde la
+  dirección de su primera unidad) y sus números pasan por las mismas dos reglas. Cada respuesta
+  queda en caché (`enrichment/phones/`, `enrichment/dnc/`): un dueño o un número se paga una vez
   (los que no se encontraron se reintentan a los 90 días). `--max-leads` (500) limita el gasto
   por corrida; `--dry-run` solo cuenta.
-- Escribe `exports/callsheet/callsheet-latest.csv`: **una fila por unidad** (ciudad, edificio,
-  unidad, cuartos, baños, dueño, teléfonos, estado DNC), ordenada para agrupar por ciudad →
-  edificio → cuartos → baños. Es el insumo de Rafael para el cold calling.
-- Los teléfonos de DBPR (registro público) salen como `unchecked (public record)`: no pasan por DNC.
+- **`leads-latest.csv`** (lo que carga `crm-sync`): `phone` = el primer número usable o vacío, y
+  Tier A / B en consecuencia. Lee la salida de normalize del día, no su propio resultado anterior.
+- **Hoja de llamadas** `exports/callsheet/callsheet-latest.csv`: una fila por unidad, solo con
+  teléfono verificado, dirección (edificio y ciudad), cuartos y baños; ordenada por ciudad →
+  edificio → cuartos → baños. Todo lo que queda fuera va a `exports/callsheet/excluded-latest.csv`
+  con su razón (sin dirección, sin cuartos/baños, sin teléfono, teléfono compartido, DNC).
+  Nashville queda fuera mientras su fuente no traiga cuartos y baños.
 - El token vive en SSM (`/vinclo/phone-enrich/tracerfy-token`); local: `TRACERFY_TOKEN`.
-- Es `allow_failure` en el pipeline: si Tracerfy falla, los leads llegan a HubSpot igual.
+- Es `allow_failure` en el pipeline: si falla, no se actualiza el export de leads de ese día
+  (`crm-sync` carga los leads tal como los dejó `normalize`, con los teléfonos sin verificar).
 
 ## Agregar un job
 
