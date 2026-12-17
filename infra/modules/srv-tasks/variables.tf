@@ -61,7 +61,7 @@ variable "region" {
 variable "pipeline" {
   description = <<-EOT
     Pipeline semanal: cron de arranque y etapas en orden. Los pasos de una etapa corren en
-    paralelo; si uno falla, el pipeline se detiene. task: web-extractor | normalize | crm-sync.
+    paralelo; si uno falla, el pipeline se detiene. task: web-extractor | normalize | crm-sync | phone-enrich.
   EOT
   type = object({
     cron = string
@@ -78,10 +78,10 @@ variable "pipeline" {
   validation {
     condition = alltrue(flatten([
       for stage in var.pipeline.stages : [
-        for step in values(stage.steps) : contains(["web-extractor", "normalize", "crm-sync"], step.task)
+        for step in values(stage.steps) : contains(["web-extractor", "normalize", "crm-sync", "phone-enrich"], step.task)
       ]
     ]))
-    error_message = "task debe ser 'web-extractor', 'normalize' o 'crm-sync'."
+    error_message = "task debe ser 'web-extractor', 'normalize', 'crm-sync' o 'phone-enrich'."
   }
 }
 

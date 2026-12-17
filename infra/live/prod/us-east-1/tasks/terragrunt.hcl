@@ -120,8 +120,18 @@ inputs = {
         steps = { sunbiz-fl = { task = "web-extractor", command = ["web-extractor", "--job", "sunbiz-fl"] } }
       },
       {
-        name  = "Normalize"
-        steps = { normalize-leads = { task = "normalize", command = ["normalize", "--dataset", "leads"] } }
+        name = "Normalize"
+        steps = {
+          normalize-leads      = { task = "normalize", command = ["normalize", "--dataset", "leads"] }
+          normalize-lead-units = { task = "normalize", command = ["normalize", "--dataset", "lead_units"] }
+        }
+      },
+      {
+        # Busca teléfono (Tracerfy + DNC) a los dueños que no tienen, lo deja en el export de
+        # leads (que lee CRM-Sync) y arma la hoja de llamadas por unidad para Rafael.
+        # allow_failure: sin Tracerfy igual llegan los leads a HubSpot, solo sin el teléfono extra.
+        name  = "Enrich-Phones"
+        steps = { phone-enrich-leads = { task = "phone-enrich", command = ["phone-enrich", "--dataset", "leads"], allow_failure = true } }
       },
       {
         name  = "CRM-Sync"

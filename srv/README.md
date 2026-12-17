@@ -55,6 +55,25 @@ poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --dry-ru
 poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --create-missing-properties --limit 20
 ```
 
+## phone-enrich (teléfonos + hoja de llamadas)
+
+`phone-enrich --dataset leads` corre entre `normalize` y `crm-sync`:
+
+- Busca en Tracerfy (trace *advanced*, 2 créditos por dueño, desde la dirección de su primera
+  unidad) el teléfono de los dueños que no tienen uno de las fuentes públicas, y pasa los números
+  por el scrub de DNC (1 crédito por número). El teléfono nuevo va a `phone` (y Tier A) en
+  `exports/leads/leads-latest.csv`, que carga `crm-sync`. Un número en DNC o litigante nunca se
+  entrega.
+- Cada respuesta queda en `enrichment/phones/phones-latest.csv`: un dueño se paga una sola vez
+  (los que no se encontraron se reintentan a los 90 días). `--max-leads` (500) limita el gasto
+  por corrida; `--dry-run` solo cuenta.
+- Escribe `exports/callsheet/callsheet-latest.csv`: **una fila por unidad** (ciudad, edificio,
+  unidad, cuartos, baños, dueño, teléfonos, estado DNC), ordenada para agrupar por ciudad →
+  edificio → cuartos → baños. Es el insumo de Rafael para el cold calling.
+- Los teléfonos de DBPR (registro público) salen como `unchecked (public record)`: no pasan por DNC.
+- El token vive en SSM (`/vinclo/phone-enrich/tracerfy-token`); local: `TRACERFY_TOKEN`.
+- Es `allow_failure` en el pipeline: si Tracerfy falla, los leads llegan a HubSpot igual.
+
 ## Agregar un job
 
 1. Crear `src/tasks/web_extractor/jobs/<nombre>.py` con una clase decorada con `@register`

@@ -15,6 +15,7 @@ dependencies = [
 web-extractor = "tasks.web_extractor.main:main"
 normalize = "tasks.normalize.main:main"
 crm-sync = "tasks.crm_sync.main:main"
+phone-enrich = "tasks.phone_enrich.main:main"
 
 [tool.poetry]
 packages = [

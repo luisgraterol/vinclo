@@ -18,7 +18,7 @@ Infra de AWS (cuenta única, `us-east-1`) para el proyecto `srv/`: una imagen Do
 | `downstream-bucket` | `vinclo-downstream` (datos normalizados) |
 | `ecr` | Repositorio ECR `vinclo-tasks` (tag móvil `prod`, conserva 20 imágenes) |
 | `ecs-cluster` | Cluster `vinclo-cluster`, log group, SNS de alertas y regla EventBridge para tareas fallidas |
-| `tasks` | Task definitions `web-extractor`, `normalize` y `crm-sync`, pipeline semanal (Step Functions), rol CI `gha-vinclo-tasks` y parámetro SSM `/vinclo/tasks/run-task` |
+| `tasks` | Task definitions `web-extractor`, `normalize`, `crm-sync` y `phone-enrich`, pipeline semanal (Step Functions), rol CI `gha-vinclo-tasks` y parámetro SSM `/vinclo/tasks/run-task` |
 
 Los módulos están en `modules/`; `srv-tasks` compone `ecs-task` y `pipeline`.
 
@@ -50,7 +50,8 @@ Un solo schedule (lunes 5:00, America/Chicago) arranca la máquina de estados `v
 
 ```
 Extract (dbpr-fl-lodging ∥ nashville-str-permits) → Enrich-Parcels (miami-dade-parcels)
-  → Enrich-Officers (sunbiz-fl) → Normalize (leads) → CRM-Sync (leads)
+  → Enrich-Officers (sunbiz-fl) → Normalize (leads ∥ lead_units) → Enrich-Phones (phone-enrich)
+  → CRM-Sync (leads)
 ```
 
 - Los pasos de una etapa corren en paralelo; la etapa siguiente arranca solo si todos terminaron bien.
@@ -70,7 +71,7 @@ Un paso en la etapa que corresponda de `inputs.pipeline.stages` en
 mi-job = { task = "web-extractor", command = ["web-extractor", "--job", "mi-job"] }
 ```
 
-`task` es `web-extractor`, `normalize` o `crm-sync`. Los nombres de etapas y pasos deben ser únicos.
+`task` es `web-extractor`, `normalize`, `crm-sync` o `phone-enrich`. Los nombres de etapas y pasos deben ser únicos.
 
 ## Comandos útiles
 

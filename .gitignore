@@ -52,3 +52,7 @@ __pycache__/
 
 # HubSpot Service Key (local only)
 .hubspot_servicekey
+
+# Local API credentials
+.*_credentials
+.*_api_key

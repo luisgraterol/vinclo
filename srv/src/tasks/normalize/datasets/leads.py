@@ -184,6 +184,11 @@ class Unit:
     lives_far: bool = False
     source_urls: tuple[str, ...] = ()
     ref: str = ""  # public record id: "Folio 0232..." or "Permit 2021..."
+    # Structured location, for the unit-level callers' list (`lead_units`).
+    building: str = ""  # street address without the unit: the building
+    unit: str = ""
+    city: str = ""
+    zip: str = ""
 
     def line(self) -> str:
         rooms = ""
@@ -320,7 +325,7 @@ def index_officers(records: Iterable[dict]) -> dict[str, dict]:
     return officers
 
 
-def miami_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
+def miami_owners(upstream: Storage, run_date: date) -> list[Owner]:
     parcels = index_parcels(_load(upstream, "miami-dade-parcels", run_date))
     officers = index_officers(_load(upstream, "sunbiz-fl", run_date))
     dbpr = _load(upstream, "dbpr-fl-lodging", run_date)
@@ -372,10 +377,14 @@ def miami_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
             lives_far=bool(p.mailing_city) and norm_city(p.mailing_city) != norm_city(p.site_city),
             source_urls=(DBPR_FILE_URL, p.source_url),
             ref=f"Folio {p.folio}" if p.folio else "",
+            building=p.site_address,
+            unit=p.site_unit,
+            city=p.site_city,
+            zip=p.site_zip,
         )
     log.info("miami: %d of %d DBPR records matched a county parcel", matched, len(dbpr))
 
-    rows: list[dict[str, str]] = []
+    result: list[Owner] = []
     for key, owner in owners.items():
         units = list(folios[key].values())
         if len(units) > MAX_UNITS:
@@ -387,14 +396,14 @@ def miami_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
                 owner.first, owner.last = split_person(officer.get("name", ""))
         else:
             owner.first, owner.last = split_person(owner.name)
-        rows.append(owner_row(owner, run_date))
-    return rows
+        result.append(owner)
+    return result
 
 
 # --------------------------------------------------------------------------- Nashville
 
 
-def nashville_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
+def nashville_owners(upstream: Storage, run_date: date) -> list[Owner]:
     owners: dict[str, Owner] = {}
     permits: dict[str, list[Unit]] = defaultdict(list)
     for record in _load(upstream, "nashville-str-permits", run_date):
@@ -435,10 +444,13 @@ def nashville_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
                 and norm_city(mailing_city) != norm_city(row.get("City")),
                 source_urls=(record["source_url"],),
                 ref=f"Permit {row['Permit__']}" if row.get("Permit__") else "",
+                building=clean(row.get("Address")),
+                city=clean(row.get("City")),
+                zip=clean(row.get("ZIP"))[:5],
             )
         )
 
-    rows: list[dict[str, str]] = []
+    result: list[Owner] = []
     for key, owner in owners.items():
         units = permits[key]
         if len(units) > MAX_UNITS:
@@ -449,16 +461,81 @@ def nashville_leads(upstream: Storage, run_date: date) -> list[dict[str, str]]:
         owner.units, owner.units_owned = far, len(units)
         if not looks_like_entity(owner.name):
             owner.first, owner.last = split_person(owner.name)
-        rows.append(owner_row(owner, run_date))
-    return rows
+        result.append(owner)
+    return result
 
 
 # --------------------------------------------------------------------------- entry point
 
+UNIT_COLUMNS = [
+    "market",
+    "city",
+    "building",
+    "unit",
+    "zip",
+    "bedrooms",
+    "bathrooms",
+    "owner_of_record",
+    "contact_first_name",
+    "contact_last_name",
+    "units_owned",
+    "lives_far",
+    "licence_signal",
+    "ref",
+    "vinclo_lead_key",
+]
+
+
+def build_owners(upstream: Storage, run_date: date) -> list[Owner]:
+    return miami_owners(upstream, run_date) + nashville_owners(upstream, run_date)
+
+
+def unit_row(owner: Owner, unit: Unit) -> dict[str, str]:
+    return {
+        "market": owner.market,
+        "city": unit.city,
+        "building": unit.building,
+        "unit": unit.unit,
+        "zip": unit.zip,
+        "bedrooms": unit.bedrooms,
+        "bathrooms": unit.bathrooms,
+        "owner_of_record": owner.name,
+        "contact_first_name": owner.first,
+        "contact_last_name": owner.last,
+        "units_owned": str(owner.units_owned),
+        "lives_far": "true" if unit.lives_far else "false",
+        "licence_signal": LICENSED_TO_ANOTHER if unit.licensed_to_another else SELF_LICENSED,
+        "ref": unit.ref,
+        "vinclo_lead_key": lead_key(
+            owner.market, owner.name, owner.mailing_street, owner.mailing_zip
+        ),
+    }
+
+
+@register("lead_units")
+def build_units(upstream: Storage, run_date: date) -> tuple[list[str], list[dict[str, str]]]:
+    """One row per unit (not per owner), for grouping by city, building, bedrooms and baths.
+
+    Phones are not here: they belong to the owner and are joined later by `vinclo_lead_key`.
+    """
+    rows = [unit_row(o, u) for o in build_owners(upstream, run_date) for u in o.units]
+    rows.sort(
+        key=lambda r: (
+            r["market"],
+            r["city"],
+            r["building"],
+            r["bedrooms"].zfill(2),
+            r["bathrooms"].zfill(2),
+            r["unit"],
+        )
+    )
+    log.info("lead_units: %d units", len(rows))
+    return UNIT_COLUMNS, rows
+
 
 @register("leads")
 def build(upstream: Storage, run_date: date) -> tuple[list[str], list[dict[str, str]]]:
-    rows = miami_leads(upstream, run_date) + nashville_leads(upstream, run_date)
+    rows = [owner_row(o, run_date) for o in build_owners(upstream, run_date)]
     rows.sort(key=lambda r: (r["vinclo_market"], r["vinclo_tier"], r["vinclo_owner_of_record"]))
     log.info("leads: %d owners", len(rows))
     return COLUMNS, rows
