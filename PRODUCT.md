@@ -59,7 +59,7 @@ Markets: **Management** experience across Miami & Nashville; **Arbitrage** acros
 ## Product Scope
 
 ### Public Site
-The public site is **Vinclo Management only** — one business line, one audience (property owners). The arbitrage line stays internal (see `/admin`); no public page references it.
+The public site is **Vinclo Management only** — one business line, one audience (property owners). The arbitrage line stays internal; no public page references it.
 - **`/` (home)** → owner pitch: hero, value props, services, proof/stats, how-it-works, aligned pricing, reviews, owner contact CTA
 - **`/portfolio`** → proof of operating standard (Haven at The Gulch, Nashville). Placeholder today; rebuilt as an immersive case study in a later phase.
 
@@ -67,17 +67,9 @@ Retired routes 301-redirect in `next.config.ts`: `/management` → `/`, `/arbitr
 
 Shared UI lives in `components/` (Nav, Footer, ContactSection, StatsBand, Reviews, ServiceGrid, Steps, icons). Copy/data lives in `lib/content/` (services, stats, reviews, site). Real stats/reviews/listings are user-populated — placeholder entries are hidden from the live site automatically.
 
-### Admin Portal (`/admin`)
-Internal tool for Vinclo operators. Password-protected.
-- **Landlords & properties** — internal records of landlords and the properties they own
-
-### Auth Flow (`/auth/login`, `/auth/callback`)
-Email/password login + forgot-password reset. Supabase Auth. Single-operator use (small team).
-
 ## Design Goals for Migration
 
 1. Preserve the existing premium aesthetic — this is a refinement, not a rebrand
 2. Fix any visual inconsistencies that crept in from hand-crafted inline CSS
-3. Ensure the admin tables are scannable and data-dense without feeling cluttered
-4. Mobile-first — travelers check availability on phones
-5. Fast — static site, minimal JS, no layout shift
+3. Mobile-first — travelers check availability on phones
+4. Fast — static site, minimal JS, no layout shift
