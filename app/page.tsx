@@ -7,7 +7,6 @@ import ServiceGrid from '@/components/ServiceGrid';
 import Steps from '@/components/Steps';
 import ContactSection from '@/components/ContactSection';
 import ScrollReveal from '@/components/ScrollReveal';
-import HashRedirect from '@/components/HashRedirect';
 import SmoothScroll from '@/components/immersive/SmoothScroll';
 import Preloader from '@/components/immersive/Preloader';
 import HeroCinematic from '@/components/immersive/HeroCinematic';
@@ -36,7 +35,6 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <div className={styles.page}>
-      <HashRedirect />
       <Preloader />
       <SmoothScroll />
       <Nav />

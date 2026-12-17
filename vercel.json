@@ -1,9 +1,4 @@
 {
   "framework": "nextjs",
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)infra' ':(exclude)srv' ':(exclude).github' ':(exclude).tool-versions' ':(exclude).mise.toml'",
-  "redirects": [
-    { "source": "/admin.html", "destination": "/admin", "permanent": true },
-    { "source": "/auth/login.html", "destination": "/auth/login", "permanent": true },
-    { "source": "/auth/callback.html", "destination": "/auth/callback", "permanent": true }
-  ]
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)infra' ':(exclude)srv' ':(exclude).github' ':(exclude).tool-versions' ':(exclude).mise.toml'"
 }

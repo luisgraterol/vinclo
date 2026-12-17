@@ -36,7 +36,6 @@ export default function Footer() {
           <ul>
             <li><Link href="/portfolio">Portfolio</Link></li>
             <li><Link href="/#contact">Contact</Link></li>
-            <li><Link href="/auth/login">Owner Login</Link></li>
           </ul>
         </div>
 

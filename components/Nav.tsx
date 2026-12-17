@@ -12,7 +12,6 @@ const LINKS = [
   { href: '/#services', label: 'Services' },
   { href: '/#how-it-works', label: 'How It Works' },
   { href: '/portfolio', label: 'Portfolio' },
-  { href: '/auth/login', label: 'Login' },
 ];
 
 export default function Nav({ variant = 'public' }: NavProps) {
