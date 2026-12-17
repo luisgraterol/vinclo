@@ -1,52 +1,76 @@
-import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import { authConfig, authorizeUrl, createPkce, logoutUrl } from '@/lib/admin/auth';
-
-const cfg = { userPoolId: 'us-east-1_abc', clientId: 'client1', domain: 'vinclo-ops.auth.us-east-1.amazoncognito.com' };
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { authConfig } from '@/lib/admin/auth';
+import { reasonFor, requestReset, signIn } from '@/lib/admin/cognito';
 
 describe('authConfig', () => {
-  it('is null unless all three variables are set (fail closed)', () => {
+  it('is null unless the pool and client are set (fail closed) and reads the region from the pool id', () => {
     expect(authConfig({})).toBeNull();
-    expect(authConfig({ COGNITO_USER_POOL_ID: 'a', COGNITO_CLIENT_ID: 'b' })).toBeNull();
-    expect(authConfig({ COGNITO_USER_POOL_ID: 'a', COGNITO_CLIENT_ID: 'b', COGNITO_DOMAIN: 'c' })).toEqual({
-      userPoolId: 'a',
-      clientId: 'b',
-      domain: 'c',
+    expect(authConfig({ COGNITO_USER_POOL_ID: 'us-east-1_abc' })).toBeNull();
+    expect(authConfig({ COGNITO_USER_POOL_ID: 'us-east-1_abc', COGNITO_CLIENT_ID: 'cid' })).toEqual({
+      userPoolId: 'us-east-1_abc',
+      clientId: 'cid',
+      region: 'us-east-1',
     });
   });
 });
 
-describe('createPkce', () => {
-  it('derives the S256 challenge from the verifier and never repeats', () => {
-    const a = createPkce();
-    expect(a.challenge).toBe(createHash('sha256').update(a.verifier).digest('base64url'));
-    expect(a.verifier.length).toBeGreaterThanOrEqual(43);
-    const b = createPkce();
-    expect(b.verifier).not.toBe(a.verifier);
-    expect(b.state).not.toBe(a.state);
+describe('reasonFor', () => {
+  it('maps Cognito errors to safe reasons and never distinguishes unknown users', () => {
+    expect(reasonFor('NotAuthorizedException')).toBe('invalid_credentials');
+    expect(reasonFor('UserNotFoundException')).toBe('invalid_credentials');
+    expect(reasonFor('InvalidPasswordException')).toBe('weak_password');
+    expect(reasonFor('CodeMismatchException')).toBe('bad_code');
+    expect(reasonFor('ExpiredCodeException')).toBe('bad_code');
+    expect(reasonFor('LimitExceededException')).toBe('too_many_attempts');
+    expect(reasonFor('Whatever')).toBe('unknown');
   });
 });
 
-describe('urls', () => {
-  it('builds the authorize url with PKCE and the callback', () => {
-    const url = new URL(
-      authorizeUrl(cfg, { redirectUri: 'https://x.test/admin/callback', state: 's1', challenge: 'c1' }),
-    );
-    expect(url.origin + url.pathname).toBe(`https://${cfg.domain}/oauth2/authorize`);
-    expect(Object.fromEntries(url.searchParams)).toEqual({
-      response_type: 'code',
-      client_id: 'client1',
-      redirect_uri: 'https://x.test/admin/callback',
-      scope: 'openid email',
-      state: 's1',
-      code_challenge: 'c1',
-      code_challenge_method: 'S256',
+describe('cognito calls', () => {
+  const env = { COGNITO_USER_POOL_ID: 'us-east-1_abc', COGNITO_CLIENT_ID: 'cid' };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  function stubFetch(status: number, body: unknown) {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body });
+    vi.stubGlobal('fetch', fetchMock);
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+    return fetchMock;
+  }
+
+  it('signs in with the password flow and returns the id token', async () => {
+    const fetchMock = stubFetch(200, { AuthenticationResult: { IdToken: 'tok' } });
+    expect(await signIn('a@b.co', 'pw')).toEqual({ ok: true, idToken: 'tok' });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://cognito-idp.us-east-1.amazonaws.com/');
+    expect(init.headers['X-Amz-Target']).toBe('AWSCognitoIdentityProviderService.InitiateAuth');
+    expect(JSON.parse(init.body)).toEqual({
+      ClientId: 'cid',
+      AuthFlow: 'USER_PASSWORD_AUTH',
+      AuthParameters: { USERNAME: 'a@b.co', PASSWORD: 'pw' },
     });
   });
 
-  it('builds the logout url', () => {
-    const url = new URL(logoutUrl(cfg, 'https://x.test/admin/login'));
-    expect(url.pathname).toBe('/logout');
-    expect(url.searchParams.get('logout_uri')).toBe('https://x.test/admin/login');
+  it('reports the first-login challenge with its session', async () => {
+    stubFetch(200, { ChallengeName: 'NEW_PASSWORD_REQUIRED', Session: 'sess' });
+    expect(await signIn('a@b.co', 'temp')).toEqual({ ok: false, challenge: 'NEW_PASSWORD_REQUIRED', session: 'sess' });
+  });
+
+  it('turns a wrong password into a generic failure', async () => {
+    stubFetch(400, { __type: 'NotAuthorizedException', message: 'Incorrect username or password.' });
+    expect(await signIn('a@b.co', 'bad')).toEqual({ ok: false, reason: 'invalid_credentials' });
+  });
+
+  it('answers a reset request the same way for unknown users', async () => {
+    stubFetch(400, { __type: 'UserNotFoundException' });
+    expect(await requestReset('nobody@b.co')).toEqual({ ok: true });
+    stubFetch(400, { __type: 'LimitExceededException' });
+    expect(await requestReset('a@b.co')).toEqual({ ok: false, reason: 'too_many_attempts' });
+  });
+
+  it('fails closed when Cognito is not configured', async () => {
+    expect(await signIn('a@b.co', 'pw')).toEqual({ ok: false, reason: 'not_configured' });
   });
 });
