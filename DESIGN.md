@@ -1,6 +1,6 @@
 ---
 name: Vinclo Real Estate
-description: Premium furnished short-term housing for military, corporate, and university guests in Abilene, TX
+description: Premium furnished short-term housing for military, corporate, and university guests
 colors:
   navy: "#0f1f2e"
   navy-mid: "#1a2f44"
@@ -128,7 +128,7 @@ A three-color structural system with a semantic data layer for the admin portal.
 - **Gold Dim** (`#a8885a`): Muted gold for secondary labels, section labels, icon strokes in low-emphasis contexts, and the subtle gold tints on decorative borders.
 
 ### Tertiary
-- **Profit Green** (`#4caf81`): Positive financial outcomes in the admin calculator. P&L values in the green.
+- **Profit Green** (`#4caf81`): Positive outcomes in the admin.
 - **Risk Amber** (`#d4a32a`): Caution signals in the risk assessment panel.
 - **Loss Red** (`#c94a4a`): Negative financial outcomes, error states.
 
@@ -150,7 +150,7 @@ A three-color structural system with a semantic data layer for the admin portal.
 **Display Font:** Cormorant Garamond (with Georgia, serif fallback)
 **Body Font:** DM Sans (with system-ui, sans-serif fallback)
 
-**Character:** The pair resolves the brand tension directly: Cormorant Garamond is the stationery that a well-established Abilene real estate firm would use; DM Sans is the type on the contract itself. One communicates standing; one communicates clarity. They share no visual DNA, which is the point.
+**Character:** The pair resolves the brand tension directly: Cormorant Garamond is the stationery that a well-established real estate firm would use; DM Sans is the type on the contract itself. One communicates standing; one communicates clarity. They share no visual DNA, which is the point.
 
 ### Hierarchy
 

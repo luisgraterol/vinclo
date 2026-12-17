@@ -13,7 +13,7 @@ Vinclo Real Estate is a US-based short-term rental (STR) company built on **two 
 
 The two lines reinforce each other: arbitrage builds operating experience and case studies that make the management pitch credible; landlord and owner relationships cross-feed both lines; both share one operational backbone (guest comms, pricing, cleaning, reporting).
 
-Markets: **Management** experience across Miami & Nashville; **Arbitrage** currently active in **Abilene, TX** (Dyess AFB, Hardin-Simmons/ACU/McMurry, corporate/healthcare demand). Positioned as multi-market / national, not limited to one city.
+Markets: **Management** experience across Miami & Nashville; **Arbitrage** across multiple markets. Positioned as multi-market / national, not limited to one city.
 
 ## Primary Audiences
 
@@ -38,7 +38,7 @@ Markets: **Management** experience across Miami & Nashville; **Arbitrage** curre
 ## Brand Voice
 
 - **Professional and premium** — not budget, not flashy. Think boutique hotel confidence.
-- **Trustworthy and local** — deep Abilene market knowledge, not a faceless national operator.
+- **Trustworthy and local** — deep local market knowledge, not a faceless national operator.
 - **Direct and confident** — no fluff. State what we offer, why it matters, how to get it.
 - **Military-aware** — understands the cadence of PCS moves, TDY lengths, BAH rates.
 
@@ -69,9 +69,7 @@ Shared UI lives in `components/` (Nav, Footer, ContactSection, StatsBand, Review
 
 ### Admin Portal (`/admin`)
 Internal tool for Vinclo operators. Password-protected.
-- **Property Financial Calculator** — evaluate STR arbitrage opportunities: input property details, revenue assumptions, costs → get P&L, ROI, break-even, risk flags
-- **Save & compare analyses** — persist to Supabase, compare multiple properties side-by-side
-- **Export to Markdown** — shareable analysis reports
+- **Landlords & properties** — internal records of landlords and the properties they own
 
 ### Auth Flow (`/auth/login`, `/auth/callback`)
 Email/password login + forgot-password reset. Supabase Auth. Single-operator use (small team).
@@ -80,6 +78,6 @@ Email/password login + forgot-password reset. Supabase Auth. Single-operator use
 
 1. Preserve the existing premium aesthetic — this is a refinement, not a rebrand
 2. Fix any visual inconsistencies that crept in from hand-crafted inline CSS
-3. Ensure the admin calculator is scannable and data-dense without feeling cluttered
+3. Ensure the admin tables are scannable and data-dense without feeling cluttered
 4. Mobile-first — travelers check availability on phones
 5. Fast — static site, minimal JS, no layout shift

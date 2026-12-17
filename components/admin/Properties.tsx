@@ -36,7 +36,7 @@ export default function Properties() {
       container.innerHTML = '<div class="loading-state"><span class="loading-text">Loading properties…</span></div>';
       const { data, error } = await supabase
         .from('properties')
-        .select('*, landlord:landlords(id, name), analyses_count:property_analyses!property_id(count)')
+        .select('*, landlord:landlords(id, name)')
         .order('created_at', { ascending: false });
       if (error) { container.innerHTML = '<div class="empty-state">Failed to load. Please refresh.</div>'; return; }
       properties = data || [];
@@ -52,7 +52,7 @@ export default function Properties() {
               <svg viewBox="0 0 24 24" fill="none" stroke="rgba(37,74,52,.2)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="48" height="48" style="display:block;margin:0 auto 16px"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
             </div>
             <div class="empty-title">No properties yet</div>
-            <div class="empty-body">Add your first property to start creating analyses.</div>
+            <div class="empty-body">Add your first property to get started.</div>
           </div>`;
         return;
       }
@@ -65,7 +65,6 @@ export default function Properties() {
                 <th>City</th>
                 <th>Neighborhood</th>
                 <th>Landlord</th>
-                <th class="num-col">Analyses</th>
                 <th>Added</th>
                 <th style="width:96px"></th>
               </tr>
@@ -73,7 +72,6 @@ export default function Properties() {
             <tbody>
               ${properties.map(p => {
                 const landlord = p.landlord as any;
-                const count    = (p.analyses_count as any)?.[0]?.count ?? 0;
                 const ts       = new Date(p.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
                 return `
                   <tr class="data-row" data-id="${p.id}">
@@ -84,16 +82,8 @@ export default function Properties() {
                     <td class="muted-cell">${esc(p.city)}, ${esc(p.zip_code)}</td>
                     <td class="muted-cell">${p.neighborhood ? esc(p.neighborhood) : '<span class="dash">—</span>'}</td>
                     <td class="muted-cell">${landlord?.name ? esc(landlord.name) : '<span class="dash">—</span>'}</td>
-                    <td class="num-col">
-                      ${count > 0
-                        ? `<a href="/admin/analyses" class="count-link">${count}</a>`
-                        : `<span class="dash">0</span>`}
-                    </td>
                     <td class="ts-cell">${ts}</td>
                     <td class="action-cell">
-                      <a href="/admin/analyzer" class="row-action-btn" title="New Analysis for this property" data-property-id="${p.id}" data-property-addr="${esc(p.address_line1)}, ${esc(p.city)}">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                      </a>
                       <button class="row-action-btn btn-edit" data-id="${p.id}" title="Edit">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                       </button>
@@ -117,27 +107,12 @@ export default function Properties() {
       document.querySelectorAll<HTMLButtonElement>('.btn-del').forEach(btn => {
         btn.addEventListener('click', () => deleteProperty(btn.dataset.id!));
       });
-      // "New Analysis" shortcut: navigate to analyzer with property pre-selected
-      document.querySelectorAll<HTMLAnchorElement>('a[data-property-id]').forEach(a => {
-        a.addEventListener('click', e => {
-          e.preventDefault();
-          const pid  = a.dataset.propertyId!;
-          const addr = a.dataset.propertyAddr!;
-          // Store pending selection so the analyzer can pick it up
-          sessionStorage.setItem('analyzer_property_id',   pid);
-          sessionStorage.setItem('analyzer_property_addr', addr);
-          window.location.href = '/admin/analyzer';
-        });
-      });
     }
 
     async function deleteProperty(id: string) {
       const p = properties.find(x => x.id === id);
       if (!p) return;
-      const count = (p.analyses_count as any)?.[0]?.count ?? 0;
-      const msg   = count > 0
-        ? `Delete "${p.address_line1}"? This will unlink ${count} saved ${count === 1 ? 'analysis' : 'analyses'}. This cannot be undone.`
-        : `Delete "${p.address_line1}"? This cannot be undone.`;
+      const msg = `Delete "${p.address_line1}"? This cannot be undone.`;
       if (!confirm(msg)) return;
       const { error } = await supabase.from('properties').delete().eq('id', id);
       if (error) { alert('Delete failed: ' + error.message); return; }
@@ -290,7 +265,7 @@ export default function Properties() {
 
       <footer>
         <div className="footer-brand">Vinclo Real Estate</div>
-        <div className="footer-meta">&copy; 2026 &middot; Abilene, TX &middot; Owner Portal</div>
+        <div className="footer-meta">&copy; 2026 &middot; Owner Portal</div>
       </footer>
 
       {/* Slide-over overlay */}
@@ -318,7 +293,7 @@ export default function Properties() {
           <div className="field-row">
             <div className="field-group">
               <label htmlFor="f-city">City <span className="req">*</span></label>
-              <input type="text" id="f-city" placeholder="Abilene" />
+              <input type="text" id="f-city" placeholder="City" />
             </div>
             <div className="field-group">
               <label htmlFor="f-zip">Zip Code <span className="req">*</span></label>

@@ -23,7 +23,7 @@ app/                 # Next.js routes
   portfolio/         #   portfolio pages
   earnings-gap/      #   Earnings Gap request form
   api/earnings-gap/  #   form endpoint, starts the Step Functions execution
-  admin/             #   internal tools (auth required): analyzer, analyses, landlords, properties
+  admin/             #   internal tools (auth required): landlords, properties
 components/, lib/    # shared UI and helpers
 migrations/          # Supabase SQL migrations, run in order
 srv/                 # Python ECS tasks (see srv/README.md)
@@ -51,40 +51,8 @@ tests/               # unit/ (Vitest) and e2e/ (Playwright)
 
 Everything under `/admin` requires a Supabase session:
 
-- `/admin/analyzer`: Property Financial Calculator (below)
-- `/admin/analyses`: saved analyses
 - `/admin/landlords` and `/admin/properties`: landlord and property records
 
-## Calculator
+## Database migrations
 
-`/admin/analyzer` includes a **Property Financial Calculator** — an internal tool for evaluating rental arbitrage opportunities in Abilene, TX. Access requires authentication.
-
-### Features
-
-- **Live calculations** — all output metrics update in real time as inputs change
-- **6 input sections** — Property Basics, Revenue Assumptions, Fixed Monthly Costs, Per-Stay Costs, Setup Costs, HOT Tax info
-- **Pre-populated Abilene, TX defaults** — AirDNA market data, Dyess AFB demand profile, confirmed insurance and permit details
-- **Monthly P&L** — gross revenue, platform fees, fixed costs, net monthly/annual profit, break-even occupancy, margin, rent-to-revenue multiple
-- **Scenario analysis** — best/base/worst case (±15pp occupancy, ±15% ADR)
-- **Investment summary** — total initial investment, payback period, 12- and 24-month ROI
-- **Automated risk flags** — break-even occupancy, worst-case cash flow, revenue multiple, rent threshold, stay length
-- **HOA hard block** — disqualifies properties with HOA; save/export disabled while active
-- **Supabase persistence** — save, update, and delete analyses; accessible from any authenticated device
-- **Side-by-side comparison** — select 2+ saved analyses to compare all key metrics, best values highlighted
-- **Export to Markdown** — downloads a structured `.md` file for offline review or sharing
-
-### Database migrations
-
-Run the files in `migrations/` in order (`001_` through the newest) in the Supabase SQL editor. They create the `property_analyses`, `landlords` and `properties` tables and their row-level security policies.
-
-### Abilene market defaults
-
-| Parameter | Default | Source |
-|-----------|---------|--------|
-| ADR (2BR) | $167/night | AirDNA 2026 |
-| Occupancy | 77% | AirDNA Abilene annual avg |
-| Avg stay | 3.2 nights | Military TDY / university profile |
-| Rent target | $1,200/mo (negotiated) | Vinclo operating range |
-| Walk-away rent | $1,750/mo | Vinclo policy |
-| STR permit | None required | City of Abilene, 2026 |
-| HOT tax | Collected by Airbnb | No operator action required |
+Run the files in `migrations/` in order (`001_` through the newest) in the Supabase SQL editor. They create the `landlords` and `properties` tables and their row-level security policies.

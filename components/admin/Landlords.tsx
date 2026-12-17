@@ -264,7 +264,7 @@ export default function Landlords() {
 
       <footer>
         <div className="footer-brand">Vinclo Real Estate</div>
-        <div className="footer-meta">&copy; 2026 &middot; Abilene, TX &middot; Owner Portal</div>
+        <div className="footer-meta">&copy; 2026 &middot; Owner Portal</div>
       </footer>
 
       {/* Slide-over overlay */}
