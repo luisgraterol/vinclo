@@ -3,11 +3,6 @@ variable "cluster_name" {
   type        = string
 }
 
-variable "alert_email" {
-  description = "Correo que recibe las alertas de tareas fallidas."
-  type        = string
-}
-
 variable "log_retention_days" {
   description = "Retención de logs en CloudWatch (días)."
   type        = number

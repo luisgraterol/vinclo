@@ -17,7 +17,7 @@ Infra de AWS (cuenta única, `us-east-1`) para el proyecto `srv/`: una imagen Do
 | `upstream-bucket` | `vinclo-upstream` (datos crudos `raw/`, transición a Glacier IR a los 90 días) |
 | `downstream-bucket` | `vinclo-downstream` (datos normalizados) |
 | `ecr` | Repositorio ECR `vinclo-tasks` (tag móvil `prod`, conserva 20 imágenes) |
-| `ecs-cluster` | Cluster `vinclo-cluster`, log group, SNS de alertas y regla EventBridge para tareas fallidas |
+| `ecs-cluster` | Cluster `vinclo-cluster`, log group, SNS de alertas (sin suscripción de correo: las recibe el admin) y regla EventBridge para tareas fallidas |
 | `tasks` | Task definitions `web-extractor`, `normalize`, `crm-sync` y `phone-enrich`, pipeline semanal (Step Functions), rol CI `gha-vinclo-tasks` y parámetro SSM `/vinclo/tasks/run-task` |
 | `admin-monitor` | Base del admin Monitor: tabla DynamoDB `vinclo-alerts` (TTL 90 días), Lambda `vinclo-monitor-ingest` suscrita al topic SNS de alertas, Lambda `vinclo-monitor-escalate` (cada 15 min; correo de respaldo si una alerta crítica lleva más de 1 hora abierta) y los permisos de lectura que Vercel suma a su rol |
 | `admin-auth` | User pool de Cognito del admin (solo invitación, sin MFA) y el cliente web con el que el sitio inicia sesión. El dominio del login alojado `vinclo-ops` sigue creado pero ya no se usa |
@@ -26,7 +26,7 @@ Los módulos están en `modules/`; `srv-tasks` compone `ecs-task` y `pipeline`.
 
 ## Bootstrap (una sola vez)
 
-1. `live/prod/account.hcl` ya tiene la cuenta `599255610822` y el email de alertas.
+1. `live/prod/account.hcl` ya tiene la cuenta `599255610822` y el correo del respaldo de alertas.
 2. `aws sso login --profile vinclo`. El perfil vive en `~/.aws/vinclo-config`, separado de cualquier
    otra config de AWS; `.mise.toml` exporta `AWS_CONFIG_FILE` y `AWS_PROFILE` solo dentro de este repo.
 3. Crear el bucket de estado `vinclo-tfstate`:
@@ -43,7 +43,7 @@ Los módulos están en `modules/`; `srv-tasks` compone `ecs-task` y `pipeline`.
 Notas:
 
 - Los nombres de bucket S3 son globales: conviene crearlos cuanto antes para que nadie más los tome.
-- La suscripción SNS por correo debe confirmarse haciendo clic en el email que envía AWS; si no, no llegan alertas.
+- Las alertas se ven en el admin (`/admin`). Solo si una alerta crítica sigue abierta tras 1 hora llega un correo de respaldo (SES, módulo `admin-monitor`).
 
 ## Pipeline semanal
 
@@ -58,7 +58,7 @@ Extract (dbpr-fl-lodging ∥ nashville-str-permits) → Enrich-Parcels (miami-da
 
 - Los pasos de una etapa corren en paralelo; la etapa siguiente arranca solo si todos terminaron bien.
 - Cada paso se reintenta una vez. Si vuelve a fallar, el pipeline se detiene (nada llega a HubSpot)
-  y llega un correo al topic de alertas.
+  y llega una alerta al admin.
 - Excepción: un paso con `allow_failure = true` no detiene el pipeline; los pasos siguientes usan la
   última extracción buena de ese job (hoy solo `dbpr-fl-lodging`). La tarea fallida igual avisa.
 - El historial de cada corrida (qué paso falló, cuánto tardó) está en la consola de Step Functions.
