@@ -12,12 +12,6 @@ colors:
   cream-dark: "#f2ede4"
   ink: "#3d3530"
   muted: "#7a6e65"
-  profit: "#4caf81"
-  profit-dim: "#3a8a64"
-  risk: "#d4a32a"
-  risk-dim: "#b88a1e"
-  loss: "#c94a4a"
-  loss-dim: "#a83838"
   error: "#c0392b"
   success: "#2e7d5e"
 typography:
@@ -105,7 +99,7 @@ The palette is dark-anchored and gold-accented: a near-black deep navy as the pr
 The system explicitly rejects: vacation-rental marketplace aesthetics (Airbnb listing grid, Vrbo card layouts), budget hospitality chain identity, generic real estate agency templates with stock-photo hero sliders, over-corporate coldness, and any form of gradient text, glassmorphism, or startup-launch-page energy.
 
 **Key Characteristics:**
-- Dark-anchored pages (navy backgrounds for hero, trust, and admin surfaces) punctuated by warm cream sections
+- Dark-anchored pages (navy backgrounds for hero and trust surfaces) punctuated by warm cream sections
 - Gold used as a single emphasis accent, never background fill except the marquee strip
 - Serif headings always in lower weight (300-400), italic used for emotional emphasis within headline copy
 - Square-cornered components throughout (2px radius maximum): no soft rounding
@@ -115,22 +109,17 @@ The system explicitly rejects: vacation-rental marketplace aesthetics (Airbnb li
 
 ## 2. Colors: The Navy-Gold-Cream Triad
 
-A three-color structural system with a semantic data layer for the admin portal.
+A three-color structural system.
 
 ### Primary
-- **Deep Garrison Navy** (`#0f1f2e`): The primary dark surface. Used for the hero background, trust section, admin portal background, navigation bar, footer, and the contact CTA box. This color dominates the "serious" moments of the interface.
-- **Mid Navy** (`#1a2f44`): Secondary dark surface. Used for card backgrounds and admin panel sections one level lighter than the base navy.
-- **Navy Light** (`#243a52`): Tertiary dark surface. Input backgrounds and subtle panel differentiation in admin.
+- **Deep Garrison Navy** (`#0f1f2e`): The primary dark surface. Used for the hero background, trust section, navigation bar, footer, and the contact CTA box. This color dominates the "serious" moments of the interface.
+- **Mid Navy** (`#1a2f44`): Secondary dark surface. Used for card backgrounds one level lighter than the base navy.
+- **Navy Light** (`#243a52`): Tertiary dark surface. Input backgrounds and subtle panel differentiation.
 
 ### Secondary
 - **Burnished Gold** (`#c9a96e`): The single accent voice. Used for the wordmark ampersand, navigation hover states, CTA button fills, italic heading emphasis, border-bottom on the marquee strip, focus rings on inputs, and icon strokes. Appears on no more than 15% of any given screen surface.
 - **Gold Light** (`#dfc090`): Hover state for gold fills only. Never used at rest.
 - **Gold Dim** (`#a8885a`): Muted gold for secondary labels, section labels, icon strokes in low-emphasis contexts, and the subtle gold tints on decorative borders.
-
-### Tertiary
-- **Profit Green** (`#4caf81`): Positive outcomes in the admin.
-- **Risk Amber** (`#d4a32a`): Caution signals in the risk assessment panel.
-- **Loss Red** (`#c94a4a`): Negative financial outcomes, error states.
 
 ### Neutral
 - **Cream White** (`#faf8f4`): The primary light surface background. Used for the services and landlords sections, and as the page default background.
@@ -204,13 +193,12 @@ A fixed 68px bar, navy background at 97% opacity, 12px backdrop blur. Gold rule 
 - **Trust Cards:** Navy surface at 4% cream opacity (`rgba(250,248,244,.04)`), gold border at 10% opacity, `40px 28px` padding. Bottom 2px gradient line (transparent > gold > transparent) reveals on hover. On dark navy background.
 - **Landlord Benefits:** White background, thin 7% navy border, `22px 24px` padding, flex row with 36x36 square icon frame (gold border at 25% opacity).
 - **Contact CTA Box:** Full navy background, 2px gold top border, `52px 44px` padding. Serves as the primary conversion surface on the homepage.
-- **Auth Card:** Same navy system as Trust/Hero sections. White card centered on dark background, white surface.
 
 ### Inputs / Fields
 
-- **Style:** Standard HTML inputs. Dark background variants in auth/admin: navy-light background, cream text, gold focus ring.
+- **Style:** Standard HTML inputs. Dark background variants: navy-light background, cream text, gold focus ring.
 - **Focus:** Gold border or glow at full opacity. No animated scale, no custom box-shadow stack.
-- **Error:** Loss red (`#c94a4a`) text and border.
+- **Error:** Error red (`#c0392b`) text and border.
 
 ### Section Labels (Use with restraint)
 
@@ -218,11 +206,6 @@ The `.section-label` pattern is a small-caps DM Sans label (`0.65rem`, `0.22em` 
 
 ### Marquee Strip
 Full-width gold fill (`#c9a96e`). DM Sans text in navy, 0.7rem, 500 weight, 0.18em tracking, uppercase. Animated `translateX(-50%)` over 28s. Separators are 4px navy dots at 40% opacity.
-
-### Admin Data Components (product register)
-- **Metric rows:** Label in DM Sans 0.75rem muted, value in Cormorant Garamond 1.8-2rem at 300 weight
-- **Scenario table:** Standard table with gold header accent, navy background, cream text
-- **Risk badges:** Pill-shaped (border-radius 4px), color-coded by profit/risk/loss semantic tokens
 
 ---
 
@@ -256,7 +239,7 @@ Vocabulary:
 ## 7. Do's and Don'ts
 
 ### Do:
-- **Do** use navy (`#0f1f2e`) as the background for any section that needs authority: hero, trust, admin, footer, contact CTA.
+- **Do** use navy (`#0f1f2e`) as the background for any section that needs authority: hero, trust, footer, contact CTA.
 - **Do** use gold (`#c9a96e`) as a single emphasis voice per screen region: one gold call-to-action, one gold italic word, one gold icon set. Not all three simultaneously.
 - **Do** use Cormorant Garamond in italic for the emotionally charged word or phrase in any hero or section headline, once per heading.
 - **Do** keep all border radii at 2px or zero. No rounding above 4px for any surface in this system.
