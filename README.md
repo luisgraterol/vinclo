@@ -1,4 +1,4 @@
-# vinclorealestate.com
+# vinclo
 
 Site for **Vinclo Real Estate** — a short-term rental property management company. The public site presents **Vinclo Management** only (owner-facing STR management and co-hosting); internal operating tools live behind `/admin`. Deployed on Vercel with Supabase for auth and data persistence.
 
