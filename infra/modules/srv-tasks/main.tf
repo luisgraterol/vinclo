@@ -9,6 +9,12 @@ data "aws_iam_policy_document" "web_extractor" {
     resources = ["${local.upstream_arn}/raw/*"]
   }
 
+  # Some jobs read another job's latest raw output (miami-dade-parcels reads dbpr-fl-lodging).
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${local.upstream_arn}/raw/*"]
+  }
+
   statement {
     actions   = ["s3:ListBucket"]
     resources = [local.upstream_arn]
