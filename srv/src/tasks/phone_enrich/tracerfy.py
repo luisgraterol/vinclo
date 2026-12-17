@@ -56,8 +56,16 @@ class TracerfyClient:
             detail = exc.read().decode("utf-8", "replace")[:300]
             raise TracerfyError(f"{method} {path} -> {exc.code}: {detail}") from exc
 
-    def _json(self, method: str, path: str, fields: dict[str, str] | None = None) -> dict:
-        data, ctype = multipart(fields) if fields is not None else (None, None)
+    def _json(
+        self, method: str, path: str, fields: dict | None = None, as_json: bool = False
+    ) -> dict:
+        """`fields` go as multipart (trace) or, with `as_json`, as a JSON body (DNC endpoints)."""
+        if fields is None:
+            data, ctype = None, None
+        elif as_json:
+            data, ctype = json.dumps(fields).encode(), "application/json"
+        else:
+            data, ctype = multipart(fields)
         return json.loads(self._request(method, path, data, ctype))
 
     def download(self, url: str) -> str:
@@ -106,7 +114,9 @@ class TracerfyClient:
     def dnc_scrub_queue(self, queue_id: int, timeout: float = 1800) -> list[dict]:
         """Scrub every phone of a finished trace; rows: phone, national_dnc, state_dnc,
         litigator, is_clean (Y/N)."""
-        scrub = self._json("POST", "/v2/api/dnc/scrub-from-queue/", {"queue_id": str(queue_id)})
+        scrub = self._json(
+            "POST", "/v2/api/dnc/scrub-from-queue/", {"queue_id": queue_id}, as_json=True
+        )
         dnc_id = scrub["dnc_queue_id"]
         done = self._wait(
             lambda: self._json("GET", f"/v2/api/dnc/queue/{dnc_id}"), f"dnc queue {dnc_id}", timeout

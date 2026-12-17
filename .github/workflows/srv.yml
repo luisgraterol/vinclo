@@ -12,7 +12,7 @@ on:
       task:
         description: Task de ECS a correr, o "pipeline" para el pipeline semanal completo
         type: choice
-        options: [pipeline, web-extractor, normalize, crm-sync]
+        options: [pipeline, web-extractor, normalize, crm-sync, phone-enrich]
         required: true
       args:
         description: 'Argumentos, ej. "--job nashville-str-permits" o "--dataset leads" (vacío para pipeline)'
