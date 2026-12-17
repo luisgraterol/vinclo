@@ -186,7 +186,7 @@ locals {
     "web-extractor" = module.web_extractor.task_definition_arn
     "normalize"     = module.normalize.task_definition_arn
     "crm-sync"      = module.crm_sync.task_definition_arn
-    "phone-enrich"    = module.phone_enrich.task_definition_arn
+    "phone-enrich"  = module.phone_enrich.task_definition_arn
   }
 
   task_role_arns = [
