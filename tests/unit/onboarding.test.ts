@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PHASES, applyOp, clock, newOnboarding, nextStep, OpError, pausedDays, type Onboarding } from '@/lib/admin/onboarding';
 import { addressLine, bedBathLine, newOwner, newProperty } from '@/lib/admin/model';
 import { parseEdit, parseNewProperty } from '@/lib/admin/parse';
+import { applyEntryOp, claimHoursLeft, newEntry, overLimit, parseEntry, todayItems } from '@/lib/admin/entries';
 import { phoneDigits } from '@/lib/admin/phone';
 import { messagesFor } from '@/lib/admin/onboardingMessages';
 
@@ -186,5 +187,41 @@ describe('demo data', () => {
     const paused = d.onboardings.find((o) => o.pauses.some((x) => !x.to));
     expect(paused).toBeDefined();
     for (const o of d.onboardings) expect(Object.keys(o.checks).length).toBeGreaterThan(0);
+  });
+});
+
+describe('operations log and Today', () => {
+  const today = '2026-12-18';
+  const now = new Date('2026-12-18T15:00:00Z');
+  const p = { ...prop, approvalLimit: 400 };
+  const mk = (input: Parameters<typeof newEntry>[0], at = now) => newEntry(input, 'p1', 'e1', 'r', at);
+
+  it('validates what is logged', () => {
+    expect(parseEntry({ type: 'expense', date: today, text: 'Bulbs' }, today)).toEqual({ ok: false, error: 'amount' });
+    expect(parseEntry({ type: 'note', date: '2026-12-19', text: 'x' }, today)).toEqual({ ok: false, error: 'date' });
+    expect(parseEntry({ type: 'nope', date: today, text: 'x' }, today)).toEqual({ ok: false, error: 'type' });
+    expect(parseEntry({ type: 'expense', date: today, text: 'Bulbs', amount: 12.345, ownerApproved: true }, today)).toMatchObject({ ok: true, value: { amount: 12.35, ownerApproved: true } });
+    expect(parseEntry({ type: 'note', date: today, text: 'x', amount: 5 }, today)).toMatchObject({ ok: true, value: { amount: undefined } });
+  });
+
+  it('flags expenses above the limit until the owner approves', () => {
+    expect(overLimit(mk({ type: 'expense', date: today, text: 'a', amount: 620, ownerApproved: false }), p)).toBe(true);
+    expect(overLimit(mk({ type: 'expense', date: today, text: 'a', amount: 620, ownerApproved: true }), p)).toBe(false);
+    expect(overLimit(mk({ type: 'expense', date: today, text: 'a', amount: 85, ownerApproved: false }), p)).toBe(false);
+  });
+
+  it('counts down the 24 hours to open an incident claim', () => {
+    const e = mk({ type: 'incident', date: today, text: 'Broken door' }, new Date(now.getTime() - 20 * 3_600_000));
+    expect(claimHoursLeft(e, now)).toBe(4);
+    expect(claimHoursLeft(applyEntryOp(e, 'claim'), now)).toBeUndefined();
+    expect(() => applyEntryOp(mk({ type: 'note', date: today, text: 'x' }), 'resolve')).toThrow();
+  });
+
+  it('lists the most urgent first', () => {
+    const late = mk({ type: 'incident', date: today, text: 'Broken door' }, new Date(now.getTime() - 20 * 3_600_000));
+    const big = { ...mk({ type: 'expense', date: today, text: 'Dishwasher', amount: 620, ownerApproved: false }), id: 'e2' };
+    const o = applyOp(base(), { op: 'milestone', key: 'slotOpened', date: '2026-12-10' }, 'r', today); // day 8, on track
+    const items = todayItems({ entries: [big, late], properties: [p], onboardings: [{ ...o, propertyId: 'p1' }], today, now });
+    expect(items.map((i) => [i.sev, i.kind])).toEqual([['crit', 'incident'], ['warn', 'expense'], ['info', 'onboarding']]);
   });
 });

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { dynamo } from './aws';
 import { newOwner, newProperty, type Owner, type Property } from './model';
+import { applyEntryOp, newEntry, type Entry, type EntryOp, type NewEntry } from './entries';
 import { applyOp, newOnboarding, type Onboarding, type Op } from './onboarding';
 import type { EditRequest, NewPropertyRequest } from './parse';
 
@@ -10,6 +11,7 @@ const TABLE = process.env.OPS_TABLE_NAME || 'vinclo-ops';
 const OWNER = 'OWNER';
 const PROPERTY = 'PROPERTY';
 const ONBOARDING = 'ONBOARDING';
+const ENTRY = 'ENTRY'; // sk = <propertyId>#<entryId>
 
 /** Today in the markets' time zone (Miami and Nashville), as YYYY-MM-DD. */
 export function todayET(now = new Date()): string {
@@ -97,4 +99,40 @@ export async function updateDetails(propertyId: string, req: EditRequest): Promi
   for (const k of ['email', 'phone'] as const) if (req.owner[k] === undefined) delete nextOwner[k];
   await dynamo().send(new TransactWriteCommand({ TransactItems: [put(PROPERTY, property.id, nextProperty, property.version), put(OWNER, owner.id, nextOwner, owner.version)] }));
   return 'ok';
+}
+
+/** Every entry, newest first. Fine for the volume of a small portfolio; page it when it grows. */
+export async function listEntries(propertyId?: string): Promise<Entry[]> {
+  const res = await dynamo().send(
+    new QueryCommand({
+      TableName: TABLE,
+      KeyConditionExpression: propertyId ? 'pk = :pk AND begins_with(sk, :p)' : 'pk = :pk',
+      ExpressionAttributeValues: propertyId ? { ':pk': ENTRY, ':p': `${propertyId}#` } : { ':pk': ENTRY },
+    }),
+  );
+  return (res.Items ?? []).map((i) => i.data as Entry).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function createEntry(propertyId: string, input: NewEntry, by: string): Promise<Entry | null> {
+  if (!(await getProperty(propertyId))) return null;
+  const entry = newEntry(input, propertyId, randomUUID().slice(0, 8), by);
+  await dynamo().send(new PutCommand({ TableName: TABLE, Item: { pk: ENTRY, sk: `${propertyId}#${entry.id}`, data: entry }, ConditionExpression: 'attribute_not_exists(pk)' }));
+  return entry;
+}
+
+export async function updateEntry(propertyId: string, id: string, op: EntryOp): Promise<Entry | null> {
+  const sk = `${propertyId}#${id}`;
+  const current = await get<Entry>(ENTRY, sk);
+  if (!current) return null;
+  const next = { ...applyEntryOp(current, op), version: current.version + 1 };
+  await dynamo().send(
+    new PutCommand({
+      TableName: TABLE,
+      Item: { pk: ENTRY, sk, data: next },
+      ConditionExpression: '#d.version = :v', // "data" is a DynamoDB reserved word
+      ExpressionAttributeNames: { '#d': 'data' },
+      ExpressionAttributeValues: { ':v': current.version },
+    }),
+  );
+  return next;
 }

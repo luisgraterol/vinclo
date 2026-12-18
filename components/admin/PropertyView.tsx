@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { addressLine, bedBathLine, type Owner, type Property } from '@/lib/admin/model';
 import { MILESTONES, PHASES, OpError, applyOp, clock, nextStep, progress, type Onboarding, type Op } from '@/lib/admin/onboarding';
 import { phoneDigits } from '@/lib/admin/phone';
+import type { Entry } from '@/lib/admin/entries';
+import ActivityPanel from './ActivityPanel';
 import { messagesFor } from '@/lib/admin/onboardingMessages';
 import { clockPill } from './propertyUi';
 import styles from './Ops.module.css';
@@ -43,7 +45,7 @@ function Copy({ text, label }: { text: string; label: string }) {
   );
 }
 
-export default function PropertyView({ initial, property, owner, today, demo }: { initial: Onboarding; property: Property; owner: Owner; today: string; demo?: boolean }) {
+export default function PropertyView({ initial, property, owner, today, demo, entries }: { initial: Onboarding; property: Property; owner: Owner; today: string; demo?: boolean; entries: Entry[] }) {
   const [p, setP] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -133,6 +135,8 @@ export default function PropertyView({ initial, property, owner, today, demo }: 
             ) : <b>Onboarding closed. This property now follows the daily operations.</b>}
           </div>
         </div>
+
+        <ActivityPanel property={property} initial={entries} today={today} demo={!!demo} />
 
         <div className={styles.panel}>
           <header>Milestones <span className={styles.muted} style={{ fontWeight: 400 }}>Pick the real date if it was not today</span></header>
