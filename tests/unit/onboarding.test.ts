@@ -175,3 +175,16 @@ describe('edit and phone links', () => {
     expect(phoneDigits(undefined)).toBeNull();
   });
 });
+
+describe('demo data', () => {
+  it('covers every clock state, is consistent and only uses demo ids', async () => {
+    const { demoData, isDemoId } = await import('@/lib/admin/demo');
+    const d = demoData('2026-12-18');
+    expect(d.properties.every((p) => isDemoId(p.id) && d.owners.some((o) => o.id === p.ownerId))).toBe(true);
+    const states = new Set(d.onboardings.map((o) => clock(o, '2026-12-18').state));
+    expect([...states].sort()).toEqual(['late', 'met', 'missed', 'ok', 'tight', 'waiting']);
+    const paused = d.onboardings.find((o) => o.pauses.some((x) => !x.to));
+    expect(paused).toBeDefined();
+    for (const o of d.onboardings) expect(Object.keys(o.checks).length).toBeGreaterThan(0);
+  });
+});

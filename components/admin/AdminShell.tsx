@@ -5,10 +5,12 @@ import ThemeToggle from './ThemeToggle';
 export default function AdminShell({
   email,
   theme,
+  demo,
   children,
 }: {
   email: string;
   theme: 'light' | 'dark';
+  demo: boolean;
   children: React.ReactNode;
 }) {
   const initials = (email.split('@')[0] || '?').slice(0, 2).toUpperCase();
@@ -36,7 +38,10 @@ export default function AdminShell({
           </a>
         </div>
       </aside>
-      <div className={styles.main}>{children}</div>
+      <div className={styles.main}>
+        {demo ? <div className={styles.demo}>Demo mode: sample data, nothing is saved. <a href="/admin/settings">Turn off in Settings</a></div> : null}
+        {children}
+      </div>
     </div>
   );
 }
