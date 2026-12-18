@@ -18,6 +18,7 @@ import io
 import logging
 import os
 import tempfile
+import time
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -34,6 +35,12 @@ SFTP_PORT = int(os.environ.get("SUNBIZ_SFTP_PORT", "22"))
 SFTP_USER = os.environ.get("SUNBIZ_SFTP_USER", "Public")
 SFTP_PASSWORD = os.environ.get("SUNBIZ_SFTP_PASSWORD", "PubAccess1845!")
 SFTP_PATH = os.environ.get("SUNBIZ_SFTP_PATH", "doc/quarterly/cor/cordata.zip")
+
+# By default paramiko requests the whole file at once; on this 1.8 GB file the server answers
+# "insufficient resources" or drops the connection.
+MAX_PENDING_READS = 64
+DOWNLOAD_ATTEMPTS = 3
+RETRY_WAIT_S = 30
 
 RECORD_LENGTH = 1440
 LLC_TYPES = {"FLAL", "FORL"}  # Florida LLC, Foreign LLC
@@ -127,21 +134,36 @@ def iter_records(zip_path: Path) -> Iterator[str]:
                             buffer = buffer[RECORD_LENGTH:]
 
 
-@contextmanager
-def download(path: str) -> Iterator[Path]:
-    """Download the SFTP file to a temp path on disk; delete it on exit."""
+def fetch(path: str, dest: str) -> None:
+    """One download attempt over a fresh connection."""
     import paramiko  # imported lazily so the rest of the package has no hard dep
 
     transport = paramiko.Transport((SFTP_HOST, SFTP_PORT))
-    transport.connect(username=SFTP_USER, password=SFTP_PASSWORD)
+    try:
+        transport.connect(username=SFTP_USER, password=SFTP_PASSWORD)
+        sftp = paramiko.SFTPClient.from_transport(transport)
+        sftp.get(path, dest, max_concurrent_prefetch_requests=MAX_PENDING_READS)
+    finally:
+        transport.close()
+
+
+@contextmanager
+def download(path: str) -> Iterator[Path]:
+    """Download the SFTP file to a temp path on disk; delete it on exit."""
     fd, tmp_name = tempfile.mkstemp(suffix=".zip")
     os.close(fd)
     try:
-        sftp = paramiko.SFTPClient.from_transport(transport)
-        sftp.get(path, tmp_name)
+        for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+            try:
+                fetch(path, tmp_name)
+                break
+            except Exception as exc:  # paramiko raises SSHException, OSError and EOFError
+                if attempt == DOWNLOAD_ATTEMPTS:
+                    raise
+                log.warning("download %d/%d failed: %r", attempt, DOWNLOAD_ATTEMPTS, exc)
+                time.sleep(RETRY_WAIT_S)
         yield Path(tmp_name)
     finally:
-        transport.close()
         Path(tmp_name).unlink(missing_ok=True)
 
 

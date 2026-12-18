@@ -1,3 +1,6 @@
+import pytest
+
+from tasks.web_extractor.jobs import sunbiz_fl
 from tasks.web_extractor.jobs.sunbiz_fl import RECORD_LENGTH, parse_record
 
 
@@ -33,3 +36,33 @@ def test_parse_record_skips_inactive():
 
 def test_parse_record_skips_non_llc():
     assert parse_record(make_record(etype="DOMP")) is None
+
+
+def failing_fetch(monkeypatch, failures):
+    """`fetch` that breaks `failures` times and then writes the file; returns the paths it got."""
+    calls = []
+
+    def fetch(path, dest):
+        calls.append(dest)
+        if len(calls) <= failures:
+            raise OSError("There are insufficient resources to complete the request.")
+        with open(dest, "wb") as fh:
+            fh.write(b"zip")
+
+    monkeypatch.setattr(sunbiz_fl, "fetch", fetch)
+    monkeypatch.setattr(sunbiz_fl.time, "sleep", lambda _: None)
+    return calls
+
+
+def test_download_retries_and_cleans_up(monkeypatch):
+    calls = failing_fetch(monkeypatch, 2)
+    with sunbiz_fl.download("x") as path:
+        assert path.read_bytes() == b"zip"
+    assert len(calls) == 3 and not path.exists()
+
+
+def test_download_gives_up_after_the_last_attempt(monkeypatch):
+    calls = failing_fetch(monkeypatch, 99)
+    with pytest.raises(OSError), sunbiz_fl.download("x"):
+        pass
+    assert len(calls) == sunbiz_fl.DOWNLOAD_ATTEMPTS
