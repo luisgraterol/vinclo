@@ -35,7 +35,7 @@ export default function AdminShell({
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M6 2.5H3.5v11H6M10 5l3 3-3 3M13 8H6" />
             </svg>
-            Sign out
+            <span data-txt>Sign out</span>
           </a>
         </div>
       </aside>

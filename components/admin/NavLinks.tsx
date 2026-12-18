@@ -35,7 +35,7 @@ export function SettingsLink() {
   return (
     <a href="/admin/settings" aria-current={active ? 'page' : undefined} className={active ? styles.active : undefined}>
       <svg {...ICON}><path d="M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7M10 3v3M5 10v3" /></svg>
-      Settings
+      <span data-txt>Settings</span>
     </a>
   );
 }

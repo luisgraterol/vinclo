@@ -167,6 +167,14 @@
 .switch:focus-visible { outline: 2px solid var(--run); outline-offset: 2px; }
 
 @media (max-width: 760px) {
+  /* Tables become stacked cards: one property per block instead of squeezed columns. */
+  .table thead { display: none; }
+  .table, .table tbody, .table tr, .table td { display: block; }
+  .table td.hide-sm { display: none; }
+  .table tr { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .table tr:last-child { border-bottom: 0; }
+  .table td { padding: 3px 0; border: 0; }
+  .table tbody tr:hover td { background: none; }
   .ownerCard { border-left: 0; border-top: 1px solid var(--line); }
   .mile { flex-wrap: wrap; }
   .setter { margin-left: 0; width: 100%; }
