@@ -18,12 +18,12 @@ export default function DemoToggle({ initial }: { initial: boolean }) {
 
   return (
     <div className={`${styles.pad} ${styles.setting}`}>
-      <button type="button" role="switch" aria-checked={on} aria-labelledby="demo-label" className={`${styles.switch} ${on ? styles.switchOn : ''}`} onClick={toggle}><i /></button>
-      <div>
+      <div className={styles.settingRow}>
         <b id="demo-label">Show sample data</b>
-        <p className={styles.settingText}>Fills the admin with example owners and properties in every state of the 14-day clock, so you can try each screen.</p>
-        <p className={styles.settingText}>You can mark steps, pause the clock and undo, but nothing is saved: a reload resets it. Only this browser is affected, and real data is never touched.</p>
+        <button type="button" role="switch" aria-checked={on} aria-labelledby="demo-label" className={`${styles.switch} ${on ? styles.switchOn : ''}`} onClick={toggle}><i /></button>
       </div>
+      <p className={styles.settingText}>Fills the admin with example owners and properties in every state of the 14-day clock, so you can try each screen.</p>
+      <p className={styles.settingText}>You can mark steps, pause the clock and undo, but nothing is saved: a reload resets it. Only this browser is affected, and real data is never touched.</p>
     </div>
   );
 }

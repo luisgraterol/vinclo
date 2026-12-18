@@ -3,6 +3,8 @@ import { PHASES, applyOp, clock, newOnboarding, nextStep, OpError, pausedDays, t
 import { addressLine, bedBathLine, newOwner, newProperty } from '@/lib/admin/model';
 import { parseEdit, parseNewProperty } from '@/lib/admin/parse';
 import { applyEntryOp, claimHoursLeft, newEntry, overLimit, parseEntry, todayItems } from '@/lib/admin/entries';
+import { hasFilter, parseFilter, propertyMatches } from '@/lib/admin/filter';
+import { routineId, routinesFor, ROUTINES } from '@/lib/admin/routines';
 import { phoneDigits } from '@/lib/admin/phone';
 import { messagesFor } from '@/lib/admin/onboardingMessages';
 
@@ -223,5 +225,60 @@ describe('operations log and Today', () => {
     const o = applyOp(base(), { op: 'milestone', key: 'slotOpened', date: '2026-12-10' }, 'r', today); // day 8, on track
     const items = todayItems({ entries: [big, late], properties: [p], onboardings: [{ ...o, propertyId: 'p1' }], today, now });
     expect(items.map((i) => [i.sev, i.kind])).toEqual([['crit', 'incident'], ['warn', 'expense'], ['info', 'onboarding']]);
+  });
+});
+
+describe('routines', () => {
+  const live = { a: '2026-11-27', b: '2026-12-16' }; // a went live before December, b this week
+  const at = (today: string, done: string[] = []) => routinesFor({ today, live, done });
+  const coi = (today: string) => at(today).find((i) => i.key === 'coi' && i.period === today.slice(0, 7));
+
+  it('puts the weekly rhythm on its weekdays', () => {
+    const mon = at('2026-12-14').filter((i) => i.period === '2026-12-14'); // Monday
+    expect(mon.filter((i) => i.key === 'pricing').map((i) => i.propertyId)).toEqual(['a']); // b is not live by Dec 14
+    expect(mon.some((i) => i.key === 'bench' && i.state === 'today')).toBe(true);
+    expect(mon.some((i) => i.key === 'sendFriday')).toBe(false); // Friday's routine is not out yet
+    const fri = at('2026-12-18').filter((i) => i.period === '2026-12-14');
+    expect(fri.filter((i) => i.key === 'sendFriday' && i.state === 'today').map((i) => i.propertyId).sort()).toEqual(['a', 'b']);
+    expect(fri.find((i) => i.key === 'prepFriday')?.state).toBe('overdue');
+  });
+
+  it('keeps an open routine visible after its week, then drops it', () => {
+    expect(at('2026-12-21').some((i) => i.id === routineId('sendFriday', '2026-12-14', 'a'))).toBe(true);
+    expect(at('2026-12-29').some((i) => i.period === '2026-12-14')).toBe(false);
+  });
+
+  it('applies monthly property routines only to properties live before the month', () => {
+    const report = at('2026-12-18').filter((i) => i.key === 'monthlyReport');
+    expect(report.map((i) => i.propertyId)).toEqual(['a']);
+    expect(report[0]).toMatchObject({ due: '2026-12-10', state: 'overdue' });
+    expect(coi('2026-12-01')?.due).toBe('2026-12-01'); // Tuesday
+    expect(coi('2027-02-01')?.due).toBe('2027-02-01'); // Monday
+    expect(coi('2026-08-01')?.due).toBe('2026-08-03'); // Saturday: first business day is Monday
+    expect(at('2026-12-18').find((i) => i.key === 'improvement' && i.period === '2026-12')?.due).toBe('2026-12-07'); // first Monday
+  });
+
+  it('runs the quarterly reviews in January, April, July and October only', () => {
+    expect(at('2027-01-04').some((i) => i.key === 'benchReview')).toBe(true);
+    expect(at('2026-12-18').some((i) => i.key === 'benchReview')).toBe(false);
+  });
+
+  it('marks done ids and sorts open overdue first', () => {
+    const items = at('2026-12-18', [routineId('prepFriday', '2026-12-14', 'a')]);
+    expect(items.find((i) => i.id === routineId('prepFriday', '2026-12-14', 'a'))?.done).toBe(true);
+    const open = items.filter((i) => !i.done);
+    expect(open[0].state).toBe('overdue');
+    expect(items.slice(0, open.length).every((i) => !i.done)).toBe(true); // done ones go last
+    expect(new Set(ROUTINES.map((r) => r.key)).size).toBe(ROUTINES.length);
+  });
+
+  it('filters by market, owner and property', () => {
+    const miami = { ...prop, market: 'miami' as const };
+    const nash = { ...prop, id: 'p2', market: 'nashville' as const, ownerId: 'o2' };
+    expect(propertyMatches(miami, { market: 'miami' })).toBe(true);
+    expect(propertyMatches(nash, { market: 'miami' })).toBe(false);
+    expect(propertyMatches(nash, { owner: 'o2', market: 'nashville' })).toBe(true);
+    expect(parseFilter({ market: 'mars', owner: 'zz', property: 'p2' }, [owner], [miami, nash])).toEqual({ property: 'p2' });
+    expect(hasFilter({})).toBe(false);
   });
 });
