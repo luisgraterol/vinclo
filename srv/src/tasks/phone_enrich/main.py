@@ -25,7 +25,7 @@ import os
 import re
 import sys
 import tempfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -270,6 +270,12 @@ def dnc_entries(results: list[dict[str, str]], today: date) -> dict[str, dict[st
 # --------------------------------------------------------------------------- outputs
 
 
+def prioritize(owners: list[dict[str, str]], units: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Owners with the most complete units first: same trace cost, more rows for the sheet."""
+    count = Counter(u["vinclo_lead_key"] for u in units if is_complete(u))
+    return sorted(owners, key=lambda o: -count[o["vinclo_lead_key"]])
+
+
 def is_complete(unit: dict[str, str]) -> bool:
     return bool(unit["building"] and unit["city"] and unit["bedrooms"] and unit["bathrooms"])
 
@@ -375,6 +381,7 @@ def run(args: argparse.Namespace, client: TracerfyClient | None = None) -> int:
         and not phones.pending(o["vinclo_lead_key"])
         and needs_trace(o["vinclo_lead_key"], phones, traced, today)
     ]
+    todo = prioritize(todo, units)
     log.info(
         "%d owners, %d eligible; %d of them with no usable phone and not traced yet",
         len(owners),
