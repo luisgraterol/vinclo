@@ -12,6 +12,7 @@ const OWNER = 'OWNER';
 const PROPERTY = 'PROPERTY';
 const ONBOARDING = 'ONBOARDING';
 const ENTRY = 'ENTRY'; // sk = <propertyId>#<entryId>
+const ROUTINE = 'ROUTINE'; // sk = <routine id>, see routineId()
 
 /** Today in the markets' time zone (Miami and Nashville), as YYYY-MM-DD. */
 export function todayET(now = new Date()): string {
@@ -135,4 +136,14 @@ export async function updateEntry(propertyId: string, id: string, op: EntryOp): 
     }),
   );
   return next;
+}
+
+/** Ids of the routines marked done. Small by nature: a few per property per week. */
+export async function listRoutineDone(): Promise<string[]> {
+  const rows = await list<{ id: string; done: boolean }>(ROUTINE);
+  return rows.filter((r) => r.done).map((r) => r.id);
+}
+
+export async function setRoutine(id: string, done: boolean, by: string): Promise<void> {
+  await dynamo().send(new PutCommand({ TableName: TABLE, Item: { pk: ROUTINE, sk: id, data: { id, done, by, at: new Date().toISOString() } } }));
 }

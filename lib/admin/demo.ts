@@ -2,6 +2,7 @@
 // today so the clocks always look alive. The pages read these instead of DynamoDB while the demo cookie is on,
 // and actions run in the browser only (applyOp is pure), so nothing here can reach real data or real reports.
 import { newEntry, type Entry } from './entries';
+import { routinesFor } from './routines';
 import type { Owner, Property } from './model';
 import { MILESTONES, PHASES, fromDay, toDay, type MilestoneKey, type Onboarding } from './onboarding';
 
@@ -30,7 +31,7 @@ const SPECS: Spec[] = [
   { id: 'demo-7', ownerId: 'demo-o6', prop: { address: '700 Biscayne Blvd', unit: '3905', neighborhood: 'Downtown', city: 'Miami', state: 'FL', zip: '33132', market: 'miami', bedrooms: 1, bathrooms: 1, halfBaths: 1, approvalLimit: 300, priceFloor: 175 }, signed: 45, at: { slotOpened: 42, accessReceived: 40, intakeComplete: 38, readinessSent: 36, readinessApproved: 31, purchasesDone: 27, photosDelivered: 25, live: 23 }, checks: 39, pause: { from: 36, to: 34, reason: 'Waiting for the building to approve the vendor COIs' } },
 ];
 
-export function demoData(today: string, now = new Date()): { owners: Owner[]; properties: Property[]; onboardings: Onboarding[]; entries: Entry[] } {
+export function demoData(today: string, now = new Date()): { owners: Owner[]; properties: Property[]; onboardings: Onboarding[]; entries: Entry[]; routineDone: string[] } {
   const ago = (n: number) => fromDay(toDay(today) - n);
   const owners = [
     owner('demo-o1', 'Carla', 'Mendoza', 'es', '(305) 555-0141', 'carla@example.com', true),
@@ -77,5 +78,9 @@ export function demoData(today: string, now = new Date()): { owners: Owner[]; pr
     e('demo-e10', 'demo-3', 3, { type: 'note', date: ago(3), text: 'Owner prefers WhatsApp voice notes in the evening.' }),
   ];
   entries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return { owners, properties, onboardings, entries };
+  // Routines: most are done, a few are left open so Today shows each state (overdue, due today).
+  const live = Object.fromEntries(onboardings.filter((o) => o.milestones.live).map((o) => [o.propertyId, o.milestones.live as string]));
+  const open = (k: string, pid?: string) => k === 'sendFriday' || (k === 'prepFriday' && pid === 'demo-7') || ((k === 'monthlyReport' || k === 'invoice') && pid === 'demo-7') || (k === 'pricing' && pid === 'demo-6') || (k === 'propertyFile' && pid === 'demo-6');
+  const routineDone = routinesFor({ today, live, done: new Set() }).filter((i) => !open(i.key, i.propertyId)).map((i) => i.id);
+  return { owners, properties, onboardings, entries, routineDone };
 }

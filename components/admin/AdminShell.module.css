@@ -40,11 +40,12 @@
 .main { min-width: 0; display: flex; flex-direction: column; }
 
 @media (max-width: 760px) {
-  .shell { grid-template-columns: 1fr; }
+  /* The top bar keeps its own height; the page takes the rest. Without this the free height is shared out between rows. */
+  .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   /* A compact top bar: brand and quick actions on one row, the sections scrolling on the next. */
   .side {
     position: static; height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand foot" "nav nav";
-    align-items: center; gap: 4px 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line);
+    align-items: center; align-content: start; gap: 4px 8px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--line);
   }
   .brand { grid-area: brand; }
   .foot { grid-area: foot; margin: 0; border: 0; padding: 0; flex-direction: row; gap: 0; }

@@ -3,20 +3,56 @@
 import { useMemo, useState } from 'react';
 import { todayItems, type Entry, type TodayItem } from '@/lib/admin/entries';
 import { changeEntry } from '@/lib/admin/entryClient';
+import { hasFilter, propertyMatches, type TodayFilter } from '@/lib/admin/filter';
+import { markRoutine } from '@/lib/admin/routineClient';
+import { routinesFor, type RoutineItem } from '@/lib/admin/routines';
 import type { Owner, Property } from '@/lib/admin/model';
 import type { Onboarding } from '@/lib/admin/onboarding';
 import QuickLog from './QuickLog';
+import RoutinesPanel from './RoutinesPanel';
 import styles from './Ops.module.css';
 
 const SEV = { crit: { cls: 'crit', label: 'Urgent' }, warn: { cls: 'warn', label: 'Soon' }, info: { cls: 'run', label: 'On track' } } as const;
 const ACTION = { claim: ['claim', 'Claim opened'], resolve: ['resolve', 'Mark done'] } as const;
 
-export default function TodayView({ properties, owners, onboardings, initial, today, demo }: { properties: Property[]; owners: Owner[]; onboardings: Onboarding[]; initial: Entry[]; today: string; demo: boolean }) {
+export default function TodayView({ properties, owners, onboardings, initial, today, demo, routineDone, initialFilter }: { properties: Property[]; owners: Owner[]; onboardings: Onboarding[]; initial: Entry[]; today: string; demo: boolean; routineDone: string[]; initialFilter: TodayFilter }) {
   const [entries, setEntries] = useState(initial);
   const [error, setError] = useState('');
   const [logging, setLogging] = useState(false);
+  const [filter, setFilter] = useState(initialFilter);
+  const [done, setDone] = useState(() => new Set(routineDone));
   const now = useMemo(() => new Date(), []);
-  const items = useMemo(() => todayItems({ entries, properties, onboardings, today, now }), [entries, properties, onboardings, today, now]);
+
+  // Everything below works on the properties that match the filter.
+  const visible = useMemo(() => properties.filter((p) => propertyMatches(p, filter)), [properties, filter]);
+  const ids = useMemo(() => new Set(visible.map((p) => p.id)), [visible]);
+  const vEntries = useMemo(() => entries.filter((e) => ids.has(e.propertyId)), [entries, ids]);
+  const vOnboardings = useMemo(() => onboardings.filter((o) => ids.has(o.propertyId)), [onboardings, ids]);
+  const items = useMemo(() => todayItems({ entries: vEntries, properties: visible, onboardings: vOnboardings, today, now }), [vEntries, visible, vOnboardings, today, now]);
+  const routines = useMemo(() => {
+    const live = Object.fromEntries(vOnboardings.filter((o) => o.milestones.live).map((o) => [o.propertyId, o.milestones.live as string]));
+    // Routines that cover the whole portfolio do not belong to any one property, owner or market.
+    return routinesFor({ today, live, done }).filter((i) => !hasFilter(filter) || i.propertyId);
+  }, [vOnboardings, today, done, filter]);
+
+  function change(next: TodayFilter) {
+    const clean: TodayFilter = { ...next };
+    // Keep the three filters coherent: a choice that no longer fits the others is dropped.
+    const p = properties.find((x) => x.id === clean.property);
+    if (p && ((clean.market && p.market !== clean.market) || (clean.owner && p.ownerId !== clean.owner))) delete clean.property;
+    setFilter(clean);
+    const q = new URLSearchParams(Object.entries(clean).filter(([, v]) => v) as [string, string][]).toString();
+    window.history.replaceState(null, '', q ? `?${q}` : window.location.pathname);
+  }
+  const ownerOptions = useMemo(() => owners.filter((o) => properties.some((p) => p.ownerId === o.id && (!filter.market || p.market === filter.market))), [owners, properties, filter.market]);
+  const propertyOptions = useMemo(() => properties.filter((p) => propertyMatches(p, { market: filter.market, owner: filter.owner })), [properties, filter.market, filter.owner]);
+
+  async function toggleRoutine(i: RoutineItem, value: boolean) {
+    setError('');
+    const flip = (v: boolean) => setDone((d) => { const n = new Set(d); if (v) n.add(i.id); else n.delete(i.id); return n; });
+    flip(value);
+    try { await markRoutine(demo, i, value); } catch (err) { flip(!value); setError(err instanceof Error ? err.message : 'Could not save.'); }
+  }
   const options = useMemo(() => {
     const own = new Map(owners.map((o) => [o.id, o.name]));
     return properties.map((p) => ({ id: p.id, label: `${p.address}${p.unit ? `, ${p.unit}` : ''} · ${own.get(p.ownerId) ?? ''}` }));
@@ -46,18 +82,31 @@ export default function TodayView({ properties, owners, onboardings, initial, to
             <QuickLog options={options} today={today} demo={demo} onAdded={(e) => { setEntries((l) => [e, ...l]); setLogging(false); }} /></div>
         ) : null}
 
+        <div className={styles.filters} role="group" aria-label="Filter Today">
+          <div className={styles.field}><label htmlFor="f-market">Market</label>
+            <div className={styles.select}><select id="f-market" className={styles.input} value={filter.market ?? ''} onChange={(e) => change({ ...filter, market: (e.target.value || undefined) as TodayFilter['market'] })}>
+              <option value="">All markets</option><option value="miami">Miami</option><option value="nashville">Nashville</option></select></div></div>
+          <div className={styles.field}><label htmlFor="f-owner">Owner</label>
+            <div className={styles.select}><select id="f-owner" className={styles.input} value={filter.owner ?? ''} onChange={(e) => change({ ...filter, owner: e.target.value || undefined })}>
+              <option value="">All owners</option>{ownerOptions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div></div>
+          <div className={styles.field}><label htmlFor="f-property">Property</label>
+            <div className={styles.select}><select id="f-property" className={styles.input} value={filter.property ?? ''} onChange={(e) => change({ ...filter, property: e.target.value || undefined })}>
+              <option value="">All properties</option>{propertyOptions.map((p) => <option key={p.id} value={p.id}>{p.address}{p.unit ? `, ${p.unit}` : ''}</option>)}</select></div></div>
+          {hasFilter(filter) ? <button type="button" className={styles.btn} onClick={() => change({})}>Clear filters</button> : null}
+        </div>
+
         <div className={styles.tiles}>
           <div className={styles.tile}><span>Urgent</span><b className={count('crit') ? styles.crit : undefined}>{count('crit')}</b><small>need action now</small></div>
           <div className={styles.tile}><span>Soon</span><b className={count('warn') ? styles.warn : undefined}>{count('warn')}</b><small>this week</small></div>
           <div className={styles.tile}><span>On track</span><b>{count('info')}</b><small>nothing to do yet</small></div>
-          <div className={styles.tile}><span>Properties</span><b>{properties.length}</b><small>in the portfolio</small></div>
+          <div className={styles.tile}><span>Properties</span><b>{visible.length}</b><small>{hasFilter(filter) ? 'match the filter' : 'in the portfolio'}</small></div>
         </div>
 
         {error ? <div className={styles.err} role="alert">{error}</div> : null}
 
         <div className={styles.panel}>
           <header>What needs you</header>
-          {items.length === 0 ? <div className={styles.empty}><span>Nothing needs attention. Log what happens and it shows up here.</span></div> : (
+          {items.length === 0 ? <div className={styles.empty}><span>{hasFilter(filter) ? 'Nothing needs attention for this filter.' : 'Nothing needs attention. Log what happens and it shows up here.'}</span></div> : (
             <ul className={styles.list}>
               {items.map((i) => (
                 <li key={i.id} className={`${styles.item} ${styles[`sev_${i.sev}`]}`}>
@@ -73,6 +122,8 @@ export default function TodayView({ properties, owners, onboardings, initial, to
             </ul>
           )}
         </div>
+
+        <RoutinesPanel items={routines} properties={properties} filtered={hasFilter(filter)} onToggle={toggleRoutine} />
       </div>
     </>
   );
