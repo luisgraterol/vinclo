@@ -200,3 +200,10 @@
   .opts, .row3 { grid-template-columns: 1fr; }
   .check { width: 22px; height: 22px; }
 }
+
+@media (max-width: 640px) {
+  .rgroup .list li { flex-wrap: wrap; }
+  .rgroup .list .grow { flex-basis: 100%; }
+  .rgroup .list .when, .rgroup .list .pill { margin-left: 0; }
+  .rgroup .list li > button { margin-left: auto; }
+}
