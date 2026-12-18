@@ -18,12 +18,13 @@
 .statusOk { border-color: color-mix(in srgb, var(--ok) 30%, var(--line)); background: color-mix(in srgb, var(--ok) 8%, var(--panel)); }
 .status small { color: var(--muted); font-weight: 400; margin-left: auto; }
 
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05); }
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05); }
 .tile { padding: 12px 14px; border-left: 1px solid var(--line); min-width: 0; }
 .tile:first-child { border-left: 0; }
 .tile span { display: block; color: var(--muted); font-size: 12px; }
 .tile b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 1px; }
 .tile small { color: var(--muted); font-size: 12px; }
+.tile em { margin-left: 6px; font-size: 12px; font-style: normal; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 .textCrit { color: var(--crit); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05); overflow: hidden; }
@@ -61,6 +62,8 @@
 .pill.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .pill.crit { color: var(--crit); background: color-mix(in srgb, var(--crit) 12%, transparent); }
 .pill.run { color: var(--run); background: color-mix(in srgb, var(--run) 12%, transparent); }
+/* Not nested in .acts: in a scrolling table the actions stay on one line. */
+.runActs { display: flex; gap: 6px; align-items: center; }
 .stages { display: flex; gap: 3px; }
 .stages i { width: 18px; height: 6px; border-radius: 2px; display: block; background: var(--line); }
 .stage_succeeded { background: var(--ok) !important; opacity: 0.85; }
@@ -70,8 +73,9 @@
 
 @media (max-width: 760px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tile:nth-child(3) { border-left: 0; }
-  .tile:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .tile:first-child { grid-column: 1 / -1; }
+  .tile:nth-child(even) { border-left: 0; }
+  .tile:nth-child(n + 2) { border-top: 1px solid var(--line); }
   .row { grid-template-columns: auto minmax(0, 1fr); }
   .acts { grid-column: 2; justify-content: flex-start; }
 }

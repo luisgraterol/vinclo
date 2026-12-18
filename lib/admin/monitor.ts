@@ -1,16 +1,21 @@
 import { QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 import {
+  DescribeExecutionCommand,
   DescribeStateMachineCommand,
   GetExecutionHistoryCommand,
   ListExecutionsCommand,
   type HistoryEvent as SfnEvent,
 } from '@aws-sdk/client-sfn';
-import { REGION, TABLE_NAME, dynamo, pipelineArn, stepFunctions } from './aws';
-import { stageOrder, stagesFromHistory, type HistoryEvent } from './runs';
+import { DOWNSTREAM_BUCKET, REGION, TABLE_NAME, dynamo, pipelineArn, s3, stepFunctions } from './aws';
+import { CALLSHEET_STATS_KEY, parseCallSheet } from './callsheet';
+import { isAlertOf, isFailed, stageOrder, stagesFromHistory, withAcks, type HistoryEvent } from './runs';
 import { nextWeeklyRun } from './time';
-import type { AlertItem, Run, RunStatus, Snapshot } from './types';
+import type { AlertItem, CallSheet, Run, RunStatus, Snapshot } from './types';
 
 const PARTITION = 'ALERT';
+const RUN_ACK_PARTITION = 'RUN_ACK'; // sk = execution name
+const RUN_ACK_TTL_DAYS = 90; // as long as Step Functions keeps a finished run
 const RUNS_SHOWN = 8;
 const HISTORY_PAGES = 5;
 
@@ -58,6 +63,66 @@ export async function acknowledgeAlert(sk: string, email: string): Promise<void>
       },
     }),
   );
+}
+
+function executionUrl(executionArn: string): string {
+  return (
+    `https://${REGION}.console.aws.amazon.com/states/home?region=${REGION}` +
+    `#/v2/executions/details/${executionArn}`
+  );
+}
+
+/** Run name -> who acknowledged it. */
+async function listRunAcks(): Promise<Map<string, string | undefined>> {
+  const res = await dynamo().send(
+    new QueryCommand({
+      TableName: TABLE_NAME,
+      KeyConditionExpression: 'pk = :pk',
+      ExpressionAttributeValues: { ':pk': RUN_ACK_PARTITION },
+    }),
+  );
+  return new Map((res.Items ?? []).map((i) => [i.sk as string, i.acked_by as string | undefined]));
+}
+
+/** Acknowledges a failed run and its open pipeline alert. False when the run did not fail. */
+export async function acknowledgeRun(name: string, email: string): Promise<boolean> {
+  const machine = pipelineArn();
+  if (!machine) throw new Error('pipeline not configured');
+  const executionArn = `${machine.replace(':stateMachine:', ':execution:')}:${name}`;
+  const run = await stepFunctions().send(
+    new DescribeExecutionCommand({ executionArn, includedData: 'METADATA_ONLY' }),
+  );
+  if (!isFailed({ status: (run.status ?? 'RUNNING') as RunStatus })) return false;
+
+  const now = new Date();
+  await dynamo().send(
+    new UpdateCommand({
+      TableName: TABLE_NAME,
+      Key: { pk: RUN_ACK_PARTITION, sk: name },
+      // The first person to acknowledge it stays on record.
+      UpdateExpression:
+        'SET acked_by = if_not_exists(acked_by, :by), acked_at = if_not_exists(acked_at, :at), expires_at = :exp',
+      ExpressionAttributeValues: {
+        ':by': email,
+        ':at': now.toISOString(),
+        ':exp': Math.floor(now.getTime() / 1000) + RUN_ACK_TTL_DAYS * 86400,
+      },
+    }),
+  );
+  const url = executionUrl(executionArn);
+  const alerts = (await listAlerts()).filter((a) => a.status === 'open' && isAlertOf(a, { url }));
+  await Promise.all(alerts.map((a) => acknowledgeAlert(a.sk, email)));
+  return true;
+}
+
+async function getCallSheet(): Promise<CallSheet | null> {
+  try {
+    const res = await s3().send(new GetObjectCommand({ Bucket: DOWNSTREAM_BUCKET, Key: CALLSHEET_STATS_KEY }));
+    return parseCallSheet((await res.Body?.transformToString()) ?? '{}');
+  } catch (err) {
+    if (message(err) === 'NoSuchKey') return null; // nothing published yet
+    throw err;
+  }
 }
 
 async function stageNames(arn: string): Promise<string[]> {
@@ -123,28 +188,40 @@ export async function listRuns(): Promise<Run[]> {
         stoppedAt,
         durationSec: stoppedAt ? (Date.parse(stoppedAt) - Date.parse(startedAt)) / 1000 : null,
         stages,
-        url:
-          `https://${REGION}.console.aws.amazon.com/states/home?region=${REGION}` +
-          `#/v2/executions/details/${ex.executionArn}`,
+        url: executionUrl(ex.executionArn ?? ''),
+        acknowledged: false, // filled in by getSnapshot
       };
     }),
   );
 }
 
-/** Everything the Monitor shows. A failing source is reported, not thrown, so the other still renders. */
+/** Everything the Monitor shows. A failing source is reported, not thrown, so the others still render. */
 export async function getSnapshot(): Promise<Snapshot> {
-  const [alerts, runs] = await Promise.allSettled([listAlerts(), listRuns()]);
+  const [alerts, runs, acks, callSheet] = await Promise.allSettled([
+    listAlerts(),
+    listRuns(),
+    listRunAcks(),
+    getCallSheet(),
+  ]);
   const now = new Date();
   if (alerts.status === 'rejected') console.error('[admin] alerts failed', message(alerts.reason));
   if (runs.status === 'rejected') console.error('[admin] runs failed', message(runs.reason));
+  if (acks.status === 'rejected') console.error('[admin] run acknowledgements failed', message(acks.reason));
+  if (callSheet.status === 'rejected') console.error('[admin] call sheet failed', message(callSheet.reason));
+  const alertItems = alerts.status === 'fulfilled' ? alerts.value : [];
   return {
     generatedAt: now.toISOString(),
-    alerts: alerts.status === 'fulfilled' ? alerts.value : [],
-    runs: runs.status === 'fulfilled' ? runs.value : [],
+    alerts: alertItems,
+    runs:
+      runs.status === 'fulfilled'
+        ? withAcks(runs.value, acks.status === 'fulfilled' ? acks.value : new Map(), alertItems)
+        : [],
+    callSheet: callSheet.status === 'fulfilled' ? callSheet.value : null,
     nextRunAt: nextWeeklyRun(now).toISOString(),
     errors: {
       ...(alerts.status === 'rejected' && { alerts: 'Could not load alerts.' }),
       ...(runs.status === 'rejected' && { runs: 'Could not load pipeline runs.' }),
+      ...(callSheet.status === 'rejected' && { callSheet: 'Could not load the count' }),
     },
   };
 }

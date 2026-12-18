@@ -219,4 +219,18 @@ data "aws_iam_policy_document" "web_read" {
     actions   = ["states:ListExecutions", "states:DescribeStateMachine"]
     resources = [var.pipeline_state_machine_arn]
   }
+
+  # Solo los conteos de la hoja de llamadas, nunca la hoja (tiene nombres y teléfonos).
+  statement {
+    sid       = "ReadCallSheetStats"
+    actions   = ["s3:GetObject"]
+    resources = ["${var.downstream_bucket_arn}/exports/callsheet/published-stats.json"]
+  }
+
+  # Sin ListBucket, S3 responde 403 en vez de 404 cuando el archivo aún no existe.
+  statement {
+    sid       = "DetectMissingCallSheetStats"
+    actions   = ["s3:ListBucket"]
+    resources = [var.downstream_bucket_arn]
+  }
 }

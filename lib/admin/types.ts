@@ -40,12 +40,24 @@ export interface Run {
   durationSec: number | null;
   stages: RunStage[];
   url: string;
+  acknowledged: boolean;
+  ackedBy?: string;
+}
+
+/** What crm-sync last published to the Google Sheet. A lead is an owner with a verified phone. */
+export interface CallSheet {
+  publishedAt: string;
+  leads: number;
+  units: number;
+  /** Leads compared with the previous publication; null when there is none. */
+  change: number | null;
 }
 
 export interface Snapshot {
   generatedAt: string;
   alerts: AlertItem[];
   runs: Run[];
+  callSheet: CallSheet | null;
   nextRunAt: string;
-  errors: { alerts?: string; runs?: string };
+  errors: { alerts?: string; runs?: string; callSheet?: string };
 }

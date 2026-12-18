@@ -13,6 +13,11 @@ variable "pipeline_state_machine_arn" {
   type        = string
 }
 
+variable "downstream_bucket_arn" {
+  description = "ARN del bucket downstream; el admin lee los conteos de la hoja de llamadas."
+  type        = string
+}
+
 variable "ecs_log_group_name" {
   description = "Log group de las tareas ECS, para armar los enlaces a CloudWatch."
   type        = string

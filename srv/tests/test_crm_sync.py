@@ -1,10 +1,11 @@
 import argparse
 import csv
+import json
 from datetime import UTC, datetime
 
 from tasks.crm_sync.datasets import LEADS, phone_key
 from tasks.crm_sync.hubspot import plan, validate
-from tasks.crm_sync.main import run
+from tasks.crm_sync.main import STATS_KEY, record_publication, run
 
 TODAY = datetime.now(UTC).date().isoformat()
 
@@ -326,6 +327,41 @@ def test_publishes_the_call_sheet_once_hubspot_matches(tmp_path, monkeypatch):
     assert FakeSheets.written == [
         ("sheet-1", "Call sheet", [["vinclo_lead_key", "phone"], ["mia-1", "3055551234"]])
     ]
+
+
+def test_records_the_published_counts(tmp_path, monkeypatch):
+    publish_env(monkeypatch)
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
+    unit = {"vinclo_lead_key": "mia-1", "phone": "3055551234"}
+    held = {"vinclo_lead_key": "mia-2", "phone": "3055550000"}
+    write_callsheet(tmp_path, [unit, unit, held])
+    ok = synced("11", **row(vinclo_last_seen=TODAY), hs_lead_status="NEW")
+    monkeypatch.setattr(
+        "tasks.crm_sync.main.reconcile", lambda *a: (a[-1].add("mia-2") or [], ["mia-2"])
+    )
+    assert run(args(tmp_path), FakeClient({"mia-1": ok})) == 0
+    [entry] = json.loads((tmp_path / STATS_KEY).read_text())["history"]
+    assert (entry["owners"], entry["units"]) == (1, 2)  # what the Sheet has, not what was held
+
+
+def test_publication_history_has_one_entry_per_day_and_is_capped(tmp_path):
+    rows = [{"k": "a"}]
+    for day in range(1, 15):
+        record_publication(str(tmp_path), rows, "k", datetime(2026, 12, day, 11, tzinfo=UTC))
+    record_publication(str(tmp_path), rows * 3, "k", datetime(2026, 12, 14, 15, tzinfo=UTC))
+    history = json.loads((tmp_path / STATS_KEY).read_text())["history"]
+    assert len(history) == 12
+    assert [h["units"] for h in history[-2:]] == [1, 3]
+
+
+def test_failing_to_record_the_counts_does_not_fail_the_run(tmp_path, monkeypatch, caplog):
+    publish_env(monkeypatch)
+    write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
+    write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
+    (tmp_path / STATS_KEY).write_text("not json")
+    ok = synced("11", **row(vinclo_last_seen=TODAY), hs_lead_status="NEW")
+    assert run(args(tmp_path), FakeClient({"mia-1": ok})) == 0
+    assert "could not record" in caplog.text
 
 
 def test_holds_back_owners_a_person_must_look_at(tmp_path, monkeypatch):
