@@ -31,7 +31,11 @@ async function put(p: Property, expectedVersion?: number): Promise<void> {
       Item: { pk: PK, sk: p.id, data: p },
       ...(expectedVersion === undefined
         ? { ConditionExpression: 'attribute_not_exists(pk)' }
-        : { ConditionExpression: 'data.version = :v', ExpressionAttributeValues: { ':v': expectedVersion } }),
+        : {
+            ConditionExpression: '#d.version = :v', // "data" is a DynamoDB reserved word
+            ExpressionAttributeNames: { '#d': 'data' },
+            ExpressionAttributeValues: { ':v': expectedVersion },
+          }),
     }),
   );
 }
