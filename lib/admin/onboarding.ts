@@ -2,10 +2,6 @@
 // Rules come from the Onboarding Playbook: Day 0 is the slot opening, the clock pauses while the owner
 // is late, existing past dates are never edited (a note is added instead).
 
-export type Market = 'miami' | 'nashville';
-export type Lang = 'en' | 'es';
-export type Status = 'onboarding' | 'live' | 'ended';
-
 export const MILESTONES = [
   { key: 'signed', label: 'Signed', hint: 'Day S, not part of the count' },
   { key: 'slotOpened', label: 'Slot opened', hint: 'Day 0: the clock starts' },
@@ -31,20 +27,9 @@ export interface LogEntry {
   text: string;
 }
 
-export interface Property {
-  id: string;
-  address: string;
-  unit?: string;
-  market: Market;
-  ownerName: string;
-  ownerEmail?: string;
-  ownerPhone?: string;
-  lang: Lang;
-  founder: boolean;
-  express: boolean;
-  approvalLimit?: number; // USD, D03
-  priceFloor?: number; // USD per night, D03
-  status: Status;
+export interface Onboarding {
+  propertyId: string; // one onboarding per property
+  express: boolean; // Express 48-hour track
   milestones: Partial<Record<MilestoneKey, string>>;
   pauses: Pause[];
   checks: Record<string, string>; // checklist item key -> date done
@@ -75,7 +60,7 @@ export function pausedDays(pauses: Pause[], until: string): number {
   return total;
 }
 
-export function openPause(p: Pick<Property, 'pauses'>): Pause | undefined {
+export function openPause(p: Pick<Onboarding, 'pauses'>): Pause | undefined {
   return p.pauses.find((x) => !x.to);
 }
 
@@ -91,7 +76,7 @@ export interface Clock {
 }
 
 /** The 14-day clock. `today` is YYYY-MM-DD. */
-export function clock(p: Pick<Property, 'milestones' | 'pauses'>, today: string): Clock {
+export function clock(p: Pick<Onboarding, 'milestones' | 'pauses'>, today: string): Clock {
   const day0 = p.milestones.slotOpened;
   if (!day0) return { started: false, day: 0, paused: 0, finished: false, state: 'waiting' };
   const live = p.milestones.live;
@@ -212,7 +197,7 @@ export interface NextStep {
 }
 
 /** First unchecked item of the first incomplete phase, or null when everything is done. */
-export function nextStep(p: Pick<Property, 'checks'>): NextStep | null {
+export function nextStep(p: Pick<Onboarding, 'checks'>): NextStep | null {
   for (const phase of PHASES) {
     const doneInPhase = phase.items.filter((i) => p.checks[i.key]).length;
     const item = phase.items.find((i) => !p.checks[i.key]);
@@ -221,7 +206,7 @@ export function nextStep(p: Pick<Property, 'checks'>): NextStep | null {
   return null;
 }
 
-export function progress(p: Pick<Property, 'checks'>): { done: number; total: number } {
+export function progress(p: Pick<Onboarding, 'checks'>): { done: number; total: number } {
   const all = PHASES.flatMap((ph) => ph.items);
   return { done: all.filter((i) => p.checks[i.key]).length, total: all.length };
 }
@@ -241,8 +226,8 @@ const MILESTONE_KEYS = new Set<string>(MILESTONES.map((m) => m.key));
 
 export class OpError extends Error {}
 
-export function applyOp(p: Property, op: Op, by: string, today: string, now = new Date()): Property {
-  const next: Property = { ...p, milestones: { ...p.milestones }, pauses: p.pauses.map((x) => ({ ...x })), checks: { ...p.checks }, log: [...p.log] };
+export function applyOp(p: Onboarding, op: Op, by: string, today: string, now = new Date()): Onboarding {
+  const next: Onboarding = { ...p, milestones: { ...p.milestones }, pauses: p.pauses.map((x) => ({ ...x })), checks: { ...p.checks }, log: [...p.log] };
   const log = (text: string) => next.log.push({ at: now.toISOString(), by, text });
   if (op.op !== 'note' && !validDate(op.date)) throw new OpError('invalid_date');
   if (op.op !== 'note' && toDay(op.date) > toDay(today)) throw new OpError('future_date');
@@ -258,7 +243,6 @@ export function applyOp(p: Property, op: Op, by: string, today: string, now = ne
       const label = MILESTONES.find((m) => m.key === op.key)!.label;
       log(`${label}: ${op.date}`);
       if (op.key === 'live') {
-        next.status = 'live';
         const c = clock(next, today);
         log(`Guarantee ${c.met ? 'met' : 'MISSED'}: ${c.day} days counted${c.paused ? `, ${c.paused} paused` : ''}`);
       }
@@ -299,32 +283,14 @@ export function applyOp(p: Property, op: Op, by: string, today: string, now = ne
   return next;
 }
 
-export function newProperty(
-  input: {
-    address: string;
-    unit?: string;
-    market: Market;
-    ownerName: string;
-    ownerEmail?: string;
-    ownerPhone?: string;
-    lang: Lang;
-    founder: boolean;
-    express: boolean;
-    approvalLimit?: number;
-    priceFloor?: number;
-  },
-  id: string,
-  by: string,
-  now = new Date(),
-): Property {
+export function newOnboarding(propertyId: string, express: boolean, by: string, now = new Date()): Onboarding {
   return {
-    ...input,
-    id,
-    status: 'onboarding',
+    propertyId,
+    express,
     milestones: {},
     pauses: [],
     checks: {},
-    log: [{ at: now.toISOString(), by, text: 'Property created' }],
+    log: [{ at: now.toISOString(), by, text: 'Onboarding started' }],
     createdAt: now.toISOString(),
     version: 0,
   };

@@ -1,8 +1,11 @@
-import { clock, nextStep, progress, type Property } from '@/lib/admin/onboarding';
+import { bedBathLine, type Owner, type Property } from '@/lib/admin/model';
+import { clock, nextStep, progress, type Onboarding } from '@/lib/admin/onboarding';
 import { clockPill } from './propertyUi';
 import styles from './Ops.module.css';
 
-export default function PropertiesView({ properties, today }: { properties: Property[]; today: string }) {
+export default function PropertiesView({ properties, owners, onboardings, today }: { properties: Property[]; owners: Owner[]; onboardings: Onboarding[]; today: string }) {
+  const ownerById = new Map(owners.map((o) => [o.id, o]));
+  const onboardingById = new Map(onboardings.map((o) => [o.propertyId, o]));
   return (
     <>
       <div className={styles.top}>
@@ -24,15 +27,18 @@ export default function PropertiesView({ properties, today }: { properties: Prop
                 </thead>
                 <tbody>
                   {properties.map((p) => {
-                    const c = clock(p, today);
-                    const pill = clockPill(c, p.status);
-                    const next = nextStep(p);
-                    const pr = progress(p);
+                    const ob = onboardingById.get(p.id);
+                    const owner = ownerById.get(p.ownerId);
+                    if (!ob) return null;
+                    const c = clock(ob, today);
+                    const pill = clockPill(c);
+                    const next = nextStep(ob);
+                    const pr = progress(ob);
                     return (
                       <tr key={p.id}>
                         <td>
                           <a className={styles.rowlink} href={`/admin/properties/${p.id}`}>{p.address}{p.unit ? `, ${p.unit}` : ''}</a>
-                          <div className={styles.sub}>{p.ownerName} · {p.market === 'miami' ? 'Miami' : 'Nashville'}{p.founder ? ' · Founder' : ''}</div>
+                          <div className={styles.sub}>{[p.neighborhood, p.city].filter(Boolean).join(', ')} · {owner?.name ?? 'Unknown owner'}{owner?.founder ? ' · Founder' : ''}{bedBathLine(p) ? ` · ${bedBathLine(p)}` : ''}</div>
                         </td>
                         <td>
                           <span className={`${styles.pill} ${styles[pill.cls]}`}><i />{pill.label}</span>

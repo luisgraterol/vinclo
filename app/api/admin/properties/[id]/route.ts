@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { guard } from '@/lib/admin/guard';
 import { OpError, type Op } from '@/lib/admin/onboarding';
-import { updateProperty } from '@/lib/admin/ops';
+import { updateOnboarding } from '@/lib/admin/ops';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,9 +13,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   if (!op || typeof op.op !== 'string' || id.length > 40 || ['date', 'reason', 'text', 'key'].some((k) => k in op && typeof (op as Record<string, unknown>)[k] !== 'string')) return NextResponse.json({ error: 'bad_request' }, { status: 400 });
 
   try {
-    const p = await updateProperty(id, op, session.email);
-    if (!p) return NextResponse.json({ error: 'not_found' }, { status: 404 });
-    return NextResponse.json({ property: p });
+    const onboarding = await updateOnboarding(id, op, session.email);
+    if (!onboarding) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+    return NextResponse.json({ onboarding });
   } catch (err) {
     if (err instanceof OpError) return NextResponse.json({ error: err.message }, { status: 422 });
     const name = err instanceof Error ? err.name : 'unknown';
