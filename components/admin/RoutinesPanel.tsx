@@ -6,6 +6,9 @@ import type { RoutineItem } from '@/lib/admin/routines';
 import styles from './Ops.module.css';
 
 const dueLabel = (i: RoutineItem) => (i.state === 'overdue' ? `Overdue since ${shortDate(i.due)}` : i.state === 'today' ? 'Due today' : `Due ${shortDate(i.due)}`);
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Which period a row covers: "Week of Dec 7" for weekly routines, the month name for monthly and quarterly ones. */
+export const periodLabel = (period: string) => (period.length === 10 ? `Week of ${shortDate(period)}` : `${MONTHS[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`);
 const TONE = { overdue: 'crit', today: 'warn', soon: 'mute' } as const;
 
 /** The playbook's weekly, monthly and quarterly routines, grouped by routine. */
@@ -27,7 +30,7 @@ export default function RoutinesPanel({ items, properties, filtered, onToggle }:
           <ul className={styles.list}>
             {g.rows.map((i) => (
               <li key={i.id} className={i.done ? styles.rdone : undefined}>
-                <span className={styles.grow}>{i.propertyId ? address.get(i.propertyId) : 'All properties'}</span>
+                <span className={styles.grow}>{i.propertyId ? address.get(i.propertyId) : 'All properties'}<span className={styles.sub}>{periodLabel(i.period)}</span></span>
                 {i.done ? <span className={styles.when}>Done</span> : <span className={`${styles.pill} ${styles[TONE[i.state]]}`}>{dueLabel(i)}</span>}
                 <button type="button" className={styles.btn} onClick={() => onToggle(i, !i.done)}>{i.done ? 'Undo' : 'Done'}</button>
               </li>
