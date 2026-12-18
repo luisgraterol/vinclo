@@ -15,7 +15,7 @@ ECS_EVENT = {
         "taskArn": "arn:aws:ecs:us-east-1:1:task/vinclo-cluster/abc123",
         "taskDefinitionArn": "arn:aws:ecs:us-east-1:1:task-definition/phone-enrich:7",
         "stoppedAt": "2026-12-15T11:41:05.000Z",
-        "containers": [{"name": "phone-enrich", "exitCode": 1}],
+        "containers": [{"name": "main", "exitCode": 1}],
         "overrides": {"containerOverrides": [{"command": ["phone-enrich", "--dataset", "leads"]}]},
     },
 }
@@ -32,7 +32,9 @@ def test_ecs_task_failed():
     assert "exit code 1" in a["detail"] and "phone-enrich --dataset leads" in a["detail"]
     assert a["ts"] == "2026-12-15T11:41:05Z"
     url = a["links"][0]["url"]
-    assert "log-group/$252Fecs$252Fvinclo-cluster/log-events$3FlogStreamNameFilter$3Dabc123" in url
+    # Exact stream "<family>/<container>/<task id>": never another task's logs.
+    group = "log-group/$252Fecs$252Fvinclo-cluster"
+    assert url.endswith(f"{group}/log-events/phone-enrich$252Fmain$252Fabc123")
 
 
 def test_task_failed_to_start_has_no_exit_code():
