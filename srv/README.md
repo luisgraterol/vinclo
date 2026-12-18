@@ -61,6 +61,8 @@ por dueño, identificado por `vinclo_lead_key` (propiedad de valor único).
   canjea (Workload Identity Federation, pool `aws-vinclo`) y suplanta a
   `vinclo-sheet-sync@vinclo-518022.iam.gserviceaccount.com`, que es editor del Sheet. Si falla
   la publicación, sale con código 4.
+- Tras publicar guarda los conteos (dueños y unidades, sin datos personales) en
+  `exports/callsheet/published-stats.json`; el admin Monitor los muestra.
 
 ```bash
 poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --dry-run

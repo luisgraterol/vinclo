@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { pipelineArn } from '@/lib/admin/aws';
-import { failureSummary, stageOrder, stagesFromHistory, type HistoryEvent } from '@/lib/admin/runs';
+import { parseCallSheet } from '@/lib/admin/callsheet';
+import { ackAlertIn, ackRunIn, failureSummary, stageOrder, stagesFromHistory, withAcks, type HistoryEvent } from '@/lib/admin/runs';
 import { averageDuration, filterAlerts, health, leadStats } from '@/lib/admin/summary';
 import { formatCT, formatDuration, formatSpan, nextWeeklyRun } from '@/lib/admin/time';
-import type { AlertItem, Run } from '@/lib/admin/types';
+import type { AlertItem, Run, Snapshot } from '@/lib/admin/types';
 
 const DEFINITION = JSON.stringify({
   StartAt: 'Extract',
@@ -68,6 +69,7 @@ const run = (over: Partial<Run>): Run => ({
   durationSec: 3600,
   stages: [],
   url: 'u',
+  acknowledged: false,
   ...over,
 });
 
@@ -90,6 +92,57 @@ const alert = (over: Partial<AlertItem>): AlertItem => ({
   links: [],
   status: 'open',
   ...over,
+});
+
+describe('acknowledging a failed run', () => {
+  const failed = run({ name: 'f', status: 'FAILED', url: 'exec-f' });
+  const link = (url: string) => [{ label: 'Step Functions', url }];
+  const snap: Snapshot = {
+    generatedAt: '2026-12-17T12:00:00Z',
+    nextRunAt: '2026-12-21T11:00:00Z',
+    alerts: [
+      alert({ sk: 'mine', links: link('exec-f') }),
+      alert({ sk: 'other', links: link('exec-g') }),
+      alert({ sk: 'task', kind: 'ecs_task' }),
+    ],
+    runs: [failed, run({ name: 'g', status: 'FAILED', url: 'exec-g' }), run({ name: 'ok' })],
+    callSheet: null,
+    errors: {},
+  };
+  const acked = (s: Snapshot) => ({
+    runs: s.runs.filter((r) => r.acknowledged).map((r) => r.name),
+    alerts: s.alerts.filter((a) => a.status === 'acknowledged').map((a) => a.sk),
+  });
+
+  it('works from the run or from its alert, and touches nothing else', () => {
+    expect(acked(ackRunIn(snap, 'f'))).toEqual({ runs: ['f'], alerts: ['mine'] });
+    expect(acked(ackAlertIn(snap, 'mine'))).toEqual({ runs: ['f'], alerts: ['mine'] });
+    expect(acked(ackAlertIn(snap, 'task'))).toEqual({ runs: [], alerts: ['task'] });
+  });
+
+  it('keeps earlier acknowledgements when another one is made', () => {
+    expect(acked(ackAlertIn(ackRunIn(snap, 'f'), 'other')).runs).toEqual(['f', 'g']);
+  });
+
+  it('reads stored acknowledgements, for failed runs only', () => {
+    const runs = withAcks(snap.runs, new Map([['f', 'ana@x.com'], ['ok', 'ana@x.com']]), []);
+    expect(runs.map((r) => [r.acknowledged, r.ackedBy])).toEqual([[true, 'ana@x.com'], [false, undefined], [false, undefined]]);
+  });
+});
+
+describe('parseCallSheet', () => {
+  const pub = (day: string, owners: number, units: number) => ({ published_at: `2026-12-${day}T12:00:00Z`, owners, units });
+
+  it('gives the newest counts and the change since the one before', () => {
+    expect(parseCallSheet(JSON.stringify({ history: [pub('07', 500, 600), pub('14', 512, 640)] }))).toEqual({
+      publishedAt: '2026-12-14T12:00:00Z',
+      leads: 512,
+      units: 640,
+      change: 12,
+    });
+    expect(parseCallSheet(JSON.stringify({ history: [pub('14', 5, 6)] }))?.change).toBeNull();
+    expect(parseCallSheet('{}')).toBeNull();
+  });
 });
 
 describe('summary', () => {

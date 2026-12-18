@@ -29,6 +29,15 @@ dependency "tasks" {
   mock_outputs_allowed_terraform_commands = ["init", "validate", "plan"]
 }
 
+dependency "downstream_bucket" {
+  config_path = "../downstream-bucket"
+
+  mock_outputs = {
+    bucket_arn = "arn:aws:s3:::vinclo-downstream"
+  }
+  mock_outputs_allowed_terraform_commands = ["init", "validate", "plan"]
+}
+
 dependency "ses_domain" {
   config_path = "../ses-domain"
 
@@ -44,6 +53,7 @@ inputs = {
   alerts_topic_arn            = dependency.ecs_cluster.outputs.alerts_topic_arn
   ecs_log_group_name          = dependency.ecs_cluster.outputs.log_group_name
   pipeline_state_machine_arn  = dependency.tasks.outputs.pipeline_state_machine_arn
+  downstream_bucket_arn       = dependency.downstream_bucket.outputs.bucket_arn
   ses_identity_arn            = dependency.ses_domain.outputs.identity_arn
   ses_recipient_identity_arns = dependency.ses_domain.outputs.recipient_identity_arns
 

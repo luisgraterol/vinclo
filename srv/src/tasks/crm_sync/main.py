@@ -10,10 +10,13 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import json
 import logging
 import os
 import sys
+import tempfile
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 from common.logs import setup_logging
 from common.paths import latest_export_key
@@ -121,8 +124,10 @@ def reconcile(
     return errors, review
 
 
-def publish_callsheet(callsheet: list[dict[str, str]], held: set[str], id_property: str) -> int:
-    """Overwrite the call sheet's values in Google Sheets; return how many units were written.
+def publish_callsheet(
+    callsheet: list[dict[str, str]], held: set[str], id_property: str
+) -> list[dict[str, str]] | None:
+    """Overwrite the values of the Google Sheet; return the units written (None: skipped).
 
     Only reached once HubSpot matches the file. Owners a person still has to look at are left
     out, so Rafa never calls a number HubSpot does not carry. Needs SHEET_ID, GOOGLE_AUDIENCE and
@@ -135,19 +140,47 @@ def publish_callsheet(callsheet: list[dict[str, str]], held: set[str], id_proper
         log.info(
             "call sheet not published: SHEET_ID / GOOGLE_AUDIENCE / GOOGLE_SERVICE_ACCOUNT unset"
         )
-        return 0
+        return None
     from common.google import SheetsClient, sheets_token
 
     if not callsheet:
         log.warning("call sheet is empty: leaving the Google Sheet as it is")
-        return 0
+        return None
     rows = [r for r in callsheet if r[id_property] not in held]
     header = list(callsheet[0].keys())
     values = [header] + [[r.get(c, "") for c in header] for r in rows]
     client = SheetsClient(sheets_token(audience, account), sheet_id)
     client.replace_values(os.environ.get("SHEET_TAB", "Call sheet"), values)
     log.info("published %d units to the Google Sheet (%d held back)", len(rows), len(held))
-    return len(rows)
+    return rows
+
+
+STATS_KEY = "exports/callsheet/published-stats.json"
+STATS_KEPT = 12  # publications
+
+
+def record_publication(
+    downstream_uri: str, published: list[dict[str, str]], id_property: str, now: datetime
+) -> None:
+    """Add this publication's counts to the file the admin Monitor reads (lib/admin/callsheet.ts).
+
+    Counts only, no personal data. A second run on the same day replaces the first one's entry.
+    """
+    storage = storage_from_uri(downstream_uri)
+    history = []
+    if STATS_KEY in storage.list_keys(STATS_KEY):
+        history = json.loads(storage.read_bytes(STATS_KEY))["history"]
+    entry = {
+        "published_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "owners": len({r[id_property] for r in published}),
+        "units": len(published),
+    }
+    today = entry["published_at"][:10]
+    history = [h for h in history if h["published_at"][:10] != today] + [entry]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "stats.json"
+        path.write_text(json.dumps({"history": history[-STATS_KEPT:]}), encoding="utf-8")
+        storage.put_file(path, STATS_KEY, "application/json")
 
 
 def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
@@ -244,10 +277,15 @@ def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
     log.info("HubSpot matches the file; %d call sheet owners need review", len(review))
     if sheet_rows:
         try:
-            publish_callsheet(sheet_rows, held, spec.id_property)
+            published = publish_callsheet(sheet_rows, held, spec.id_property)
         except Exception as exc:  # the CRM is already in step; surface the failure, do not hide it
             log.error("could not publish the call sheet: %s", exc)
             return 4
+        if published is not None:
+            try:
+                record_publication(args.downstream, published, spec.id_property, datetime.now(UTC))
+            except Exception as exc:  # only the Monitor's count is stale: not worth failing the run
+                log.warning("could not record the call sheet counts: %s", exc)
     return 0
 
 

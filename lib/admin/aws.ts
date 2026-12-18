@@ -1,5 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { S3Client } from '@aws-sdk/client-s3';
 import { SFNClient } from '@aws-sdk/client-sfn';
 import { awsCredentialsProvider } from '@vercel/functions/oidc';
 
@@ -8,6 +9,7 @@ import { awsCredentialsProvider } from '@vercel/functions/oidc';
 
 export const REGION = process.env.EARNINGS_GAP_AWS_REGION || 'us-east-1';
 export const TABLE_NAME = process.env.ALERTS_TABLE_NAME || 'vinclo-alerts';
+export const DOWNSTREAM_BUCKET = process.env.DOWNSTREAM_BUCKET_NAME || 'vinclo-downstream';
 const PIPELINE_NAME = 'vinclo-weekly';
 
 function config() {
@@ -25,6 +27,11 @@ export function dynamo(): DynamoDBDocumentClient {
 let sfn: SFNClient | null = null;
 export function stepFunctions(): SFNClient {
   return (sfn ??= new SFNClient(config()));
+}
+
+let s3Client: S3Client | null = null;
+export function s3(): S3Client {
+  return (s3Client ??= new S3Client(config()));
 }
 
 /** ARN of the weekly pipeline: PIPELINE_STATE_MACHINE_ARN, or built from the account in AWS_ROLE_ARN. */

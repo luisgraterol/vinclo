@@ -49,6 +49,12 @@ data "aws_iam_policy_document" "crm_sync" {
     actions   = ["s3:ListBucket"]
     resources = [local.downstream_arn]
   }
+
+  # Conteos de lo publicado en el Google Sheet, para el admin Monitor.
+  statement {
+    actions   = ["s3:PutObject"]
+    resources = ["${local.downstream_arn}/exports/callsheet/published-stats.json"]
+  }
 }
 
 # Lee los exports de leads, consulta Tracerfy y escribe: el teléfono en el export de leads,

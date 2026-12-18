@@ -1,4 +1,4 @@
-import type { Run, RunStage, RunStatus, StageStatus } from './types';
+import type { AlertItem, Run, RunStage, RunStatus, Snapshot, StageStatus } from './types';
 
 // Pure helpers that turn Step Functions data into what the Monitor shows.
 
@@ -85,6 +85,42 @@ export function stagesFromHistory(
   });
 }
 
+export function isFailed(run: { status: RunStatus }): boolean {
+  return run.status !== 'SUCCEEDED' && run.status !== 'RUNNING';
+}
+
+/** A failed run also raises a pipeline alert, which links to the same execution. */
+export function isAlertOf(alert: AlertItem, run: { url: string }): boolean {
+  return alert.kind === 'pipeline' && alert.links.some((l) => l.url === run.url);
+}
+
+/** Marks the failed runs acknowledged by themselves (`acks`: run name -> who) or through their alert. */
+export function withAcks(runs: Run[], acks: Map<string, string | undefined>, alerts: AlertItem[]): Run[] {
+  return runs.map((run) => {
+    if (!isFailed(run)) return run;
+    if (acks.has(run.name)) return { ...run, acknowledged: true, ackedBy: acks.get(run.name) };
+    const alert = alerts.find((a) => a.status === 'acknowledged' && isAlertOf(a, run));
+    return alert ? { ...run, acknowledged: true, ackedBy: alert.ackedBy } : run;
+  });
+}
+
+/** The snapshot once an alert is acknowledged: the run it is about is too. */
+export function ackAlertIn(snap: Snapshot, sk: string): Snapshot {
+  const alerts = snap.alerts.map((a) => (a.sk === sk ? { ...a, status: 'acknowledged' as const } : a));
+  return { ...snap, alerts, runs: withAcks(snap.runs, new Map(), alerts) };
+}
+
+/** The snapshot once a run is acknowledged: its pipeline alert is too. */
+export function ackRunIn(snap: Snapshot, name: string): Snapshot {
+  const run = snap.runs.find((r) => r.name === name);
+  if (!run) return snap;
+  return {
+    ...snap,
+    runs: snap.runs.map((r) => (r === run ? { ...r, acknowledged: true } : r)),
+    alerts: snap.alerts.map((a) => (isAlertOf(a, run) ? { ...a, status: 'acknowledged' as const } : a)),
+  };
+}
+
 export function runLabel(run: Run): string {
   if (run.status === 'SUCCEEDED') return 'Succeeded';
   if (run.status === 'RUNNING') return 'Running';
@@ -95,7 +131,7 @@ export function runLabel(run: Run): string {
 
 /** One-line reason shown next to a failed run, e.g. "Failed at Enrich-Phones". */
 export function failureSummary(run: Run): string | null {
-  if (run.status === 'SUCCEEDED' || run.status === 'RUNNING') return null;
+  if (!isFailed(run)) return null;
   const stage = run.stages.find((s) => s.status === 'failed');
   return stage ? `${runLabel(run)} at ${stage.name}` : runLabel(run);
 }

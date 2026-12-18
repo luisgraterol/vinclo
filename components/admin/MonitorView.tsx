@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { failureSummary, runLabel } from '@/lib/admin/runs';
+import { ackAlertIn, ackRunIn, failureSummary, isFailed, runLabel } from '@/lib/admin/runs';
 import {
   averageDuration,
   filterAlerts,
@@ -43,7 +43,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
   const [now, setNow] = useState<number | null>(null); // client clock, set after mount
   const [fetchedAt, setFetchedAt] = useState<number | null>(null);
   const [offline, setOffline] = useState(false);
-  const [ackError, setAckError] = useState(false);
+  const [ackError, setAckError] = useState<'alert' | 'run' | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -79,22 +79,19 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
     };
   }, [refresh]);
 
-  async function acknowledge(sk: string) {
-    setAckError(false);
-    setSnap((s) => ({
-      ...s,
-      alerts: s.alerts.map((a) => (a.sk === sk ? { ...a, status: 'acknowledged' as const } : a)),
-    }));
+  async function acknowledge(what: 'alert' | 'run', id: string) {
+    setAckError(null);
+    setSnap((s) => (what === 'run' ? ackRunIn(s, id) : ackAlertIn(s, id)));
     try {
-      const res = await fetch('/api/admin/alerts/ack', {
+      const res = await fetch(what === 'run' ? '/api/admin/runs/ack' : '/api/admin/alerts/ack', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sk }),
+        body: JSON.stringify(what === 'run' ? { name: id } : { sk: id }),
       });
       if (!res.ok) throw new Error(String(res.status));
     } catch {
-      setAckError(true);
-      void refresh(); // put the alert back as it really is
+      setAckError(what);
+      void refresh(); // put it back as it really is
     }
   }
 
@@ -104,6 +101,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
   const leads = leadStats(snap.alerts, snapNow);
   const avg = averageDuration(snap.runs, snapNow);
   const last = snap.runs[0];
+  const sheet = snap.callSheet;
   const rows = filterAlerts(snap.alerts, filter);
   const untilNext = now ? Math.max(0, (Date.parse(snap.nextRunAt) - now) / 1000) : null;
   const updatedAgo = now && fetchedAt ? Math.max(0, Math.round((now - fetchedAt) / 1000)) : null;
@@ -129,11 +127,31 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
 
         <div className={styles.tiles}>
           <div className={styles.tile}>
+            <span>Leads in call sheet</span>
+            <b>
+              {sheet ? sheet.leads.toLocaleString('en-US') : '—'}
+              {!!sheet?.change && (
+                <em title="Change since the previous call sheet">
+                  {sheet.change > 0 ? '+' : '−'}
+                  {Math.abs(sheet.change).toLocaleString('en-US')}
+                </em>
+              )}
+            </b>
+            <small>
+              {sheet
+                ? `${sheet.units.toLocaleString('en-US')} units · ${formatDayCT(sheet.publishedAt)}`
+                : (snap.errors.callSheet ?? 'Shown after the next run')}
+            </small>
+          </div>
+          <div className={styles.tile}>
             <span>Last run</span>
-            <b className={last && last.status !== 'SUCCEEDED' && last.status !== 'RUNNING' ? styles.textCrit : ''}>
+            <b className={last && isFailed(last) && !last.acknowledged ? styles.textCrit : ''}>
               {last ? runLabel(last) : '—'}
             </b>
-            <small>{last ? formatCT(last.startedAt) : 'No runs yet'}</small>
+            <small>
+              {last ? formatCT(last.startedAt) : 'No runs yet'}
+              {last?.acknowledged ? ' · acknowledged' : ''}
+            </small>
           </div>
           <div className={styles.tile}>
             <span>Duration</span>
@@ -170,7 +188,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
             </span>
           </header>
           {snap.errors.alerts && <div className={styles.note + ' ' + styles.pad}>{snap.errors.alerts}</div>}
-          {ackError && <div className={styles.note + ' ' + styles.pad}>Could not acknowledge that alert. Try again.</div>}
+          {ackError === 'alert' && <div className={styles.note + ' ' + styles.pad}>Could not acknowledge that alert. Try again.</div>}
           {!snap.errors.alerts && rows.length === 0 && (
             <div className={styles.note + ' ' + styles.pad}>
               {filter === 'lead' ? 'No leads yet.' : filter === 'open' ? 'No open alerts. All clear.' : 'No alerts yet.'}
@@ -195,7 +213,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
                   </a>
                 ))}
                 {a.status === 'open' ? (
-                  <button type="button" className={`${styles.btn} ${styles.ghost}`} onClick={() => void acknowledge(a.sk)}>
+                  <button type="button" className={`${styles.btn} ${styles.ghost}`} onClick={() => void acknowledge('alert', a.sk)}>
                     Acknowledge
                   </button>
                 ) : (
@@ -214,6 +232,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
             <span className={styles.note}>Each bar is a stage, in order. Hover for details.</span>
           </header>
           {snap.errors.runs && <div className={styles.note + ' ' + styles.pad}>{snap.errors.runs}</div>}
+          {ackError === 'run' && <div className={styles.note + ' ' + styles.pad}>Could not acknowledge that run. Try again.</div>}
           {!snap.errors.runs && snap.runs.length === 0 && <div className={styles.note + ' ' + styles.pad}>No runs yet.</div>}
           {snap.runs.length > 0 && (
             <div className={styles.scroll}>
@@ -232,7 +251,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
                     const warn = r.stages.flatMap((s) => s.warnSteps);
                     const reason = failureSummary(r);
                     return (
-                      <tr key={r.name}>
+                      <tr key={r.name} className={r.acknowledged ? styles.acked : ''}>
                         <td>
                           <span className={`${styles.pill} ${runPill(r)}`}>
                             <i />
@@ -250,9 +269,27 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
                           {warn.length > 0 && <div className={styles.warnNote}>Optional step failed: {warn.join(', ')}</div>}
                         </td>
                         <td>
-                          <a className={`${styles.btn} ${reason ? '' : styles.ghost}`} href={r.url} target="_blank" rel="noopener noreferrer">
-                            {reason ?? 'View in AWS'} <ExternalIcon />
-                          </a>
+                          <div className={styles.runActs}>
+                            <a className={`${styles.btn} ${reason ? '' : styles.ghost}`} href={r.url} target="_blank" rel="noopener noreferrer">
+                              {reason ?? 'View in AWS'} <ExternalIcon />
+                            </a>
+                            {r.acknowledged ? (
+                              <span className={styles.note} title={r.ackedBy ? `by ${r.ackedBy}` : undefined}>
+                                Acknowledged
+                              </span>
+                            ) : (
+                              isFailed(r) && (
+                                <button
+                                  type="button"
+                                  className={`${styles.btn} ${styles.ghost}`}
+                                  aria-label={`Acknowledge the run of ${formatCT(r.startedAt)}`}
+                                  onClick={() => void acknowledge('run', r.name)}
+                                >
+                                  Acknowledge
+                                </button>
+                              )
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
