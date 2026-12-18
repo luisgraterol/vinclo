@@ -48,7 +48,7 @@
   }
   .brand { grid-area: brand; }
   .foot { grid-area: foot; margin: 0; border: 0; padding: 0; flex-direction: row; gap: 0; }
-  .nav { grid-area: nav; flex-direction: row; gap: 2px; overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+  .nav { grid-area: nav; display: flex; flex-direction: row; gap: 2px; overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
   .label, .user { display: none; }
   .nav a { width: auto; white-space: nowrap; flex: none; }
   .foot a, .foot button { width: auto; padding: 8px; }
