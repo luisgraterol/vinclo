@@ -6,7 +6,7 @@ import { parseEdit } from '@/lib/admin/parse';
 export const dynamic = 'force-dynamic';
 
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const session = await guard(req);
+  const session = await guard(req, { blockInDemo: true });
   if (session instanceof NextResponse) return session;
   const { id } = await ctx.params;
   const parsed = parseEdit(await req.json().catch(() => null));

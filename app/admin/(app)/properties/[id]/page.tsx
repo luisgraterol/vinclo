@@ -1,13 +1,29 @@
 import { notFound } from 'next/navigation';
 import PropertyView from '@/components/admin/PropertyView';
+import type { Owner, Property } from '@/lib/admin/model';
+import type { Onboarding } from '@/lib/admin/onboarding';
+import { demoData } from '@/lib/admin/demo';
 import { getOnboarding, getOwner, getProperty, todayET } from '@/lib/admin/ops';
+import { isDemo } from '@/lib/admin/session';
 
 export const dynamic = 'force-dynamic';
 
 export default async function PropertyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [property, onboarding] = await Promise.all([getProperty(id), getOnboarding(id)]);
-  const owner = property ? await getOwner(property.ownerId) : null;
+  const today = todayET();
+  const demo = await isDemo();
+  let property: Property | null | undefined;
+  let onboarding: Onboarding | null | undefined;
+  let owner: Owner | null | undefined;
+  if (demo) {
+    const d = demoData(today);
+    property = d.properties.find((p) => p.id === id);
+    onboarding = d.onboardings.find((o) => o.propertyId === id);
+    owner = d.owners.find((o) => o.id === property?.ownerId);
+  } else {
+    [property, onboarding] = await Promise.all([getProperty(id), getOnboarding(id)]);
+    owner = property ? await getOwner(property.ownerId) : null;
+  }
   if (!property || !onboarding || !owner) notFound();
-  return <PropertyView initial={onboarding} property={property} owner={owner} today={todayET()} />;
+  return <PropertyView initial={onboarding} property={property} owner={owner} today={today} demo={demo} />;
 }

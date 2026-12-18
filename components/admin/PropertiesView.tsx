@@ -3,14 +3,14 @@ import { clock, nextStep, progress, type Onboarding } from '@/lib/admin/onboardi
 import { clockPill } from './propertyUi';
 import styles from './Ops.module.css';
 
-export default function PropertiesView({ properties, owners, onboardings, today }: { properties: Property[]; owners: Owner[]; onboardings: Onboarding[]; today: string }) {
+export default function PropertiesView({ properties, owners, onboardings, today, demo }: { properties: Property[]; owners: Owner[]; onboardings: Onboarding[]; today: string; demo?: boolean }) {
   const ownerById = new Map(owners.map((o) => [o.id, o]));
   const onboardingById = new Map(onboardings.map((o) => [o.propertyId, o]));
   return (
     <>
       <div className={styles.top}>
         <h1>Properties</h1>
-        <a className={`${styles.btn} ${styles.primary}`} href="/admin/properties/new">New property</a>
+        {demo ? null : <a className={`${styles.btn} ${styles.primary}`} href="/admin/properties/new">New property</a>}
       </div>
       <div className={styles.body}>
         <div className={styles.panel}>

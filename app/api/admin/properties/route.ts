@@ -6,7 +6,7 @@ import { parseNewProperty } from '@/lib/admin/parse';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  const session = await guard(req);
+  const session = await guard(req, { blockInDemo: true });
   if (session instanceof NextResponse) return session;
 
   const parsed = parseNewProperty(await req.json().catch(() => null));

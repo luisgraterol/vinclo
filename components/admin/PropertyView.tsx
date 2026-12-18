@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addressLine, bedBathLine, type Owner, type Property } from '@/lib/admin/model';
-import { MILESTONES, PHASES, clock, nextStep, progress, type Onboarding, type Op } from '@/lib/admin/onboarding';
+import { MILESTONES, PHASES, OpError, applyOp, clock, nextStep, progress, type Onboarding, type Op } from '@/lib/admin/onboarding';
 import { phoneDigits } from '@/lib/admin/phone';
 import { messagesFor } from '@/lib/admin/onboardingMessages';
 import { clockPill } from './propertyUi';
@@ -43,7 +43,7 @@ function Copy({ text, label }: { text: string; label: string }) {
   );
 }
 
-export default function PropertyView({ initial, property, owner, today }: { initial: Onboarding; property: Property; owner: Owner; today: string }) {
+export default function PropertyView({ initial, property, owner, today, demo }: { initial: Onboarding; property: Property; owner: Owner; today: string; demo?: boolean }) {
   const [p, setP] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -63,8 +63,16 @@ export default function PropertyView({ initial, property, owner, today }: { init
   const messages = useMemo(() => messagesFor(p, owner, property, today), [p, owner, property, today]);
 
   async function run(op: Op): Promise<boolean> {
-    setBusy(true);
     setError('');
+    if (demo) {
+      // Demo mode: apply the same rules in the browser. Nothing is sent or saved.
+      try { setP((cur) => ({ ...applyOp(cur, op, 'demo', today), version: cur.version + 1 })); } catch (e) { setError((e instanceof OpError && ERRORS[e.message]) || 'That is not allowed here.'); return false; }
+      clearTimeout(undoTimer.current);
+      setUndoable(op.op === 'check' || op.op === 'milestone');
+      if (op.op === 'check' || op.op === 'milestone') undoTimer.current = setTimeout(() => setUndoable(false), 8000);
+      return true;
+    }
+    setBusy(true);
     const res = await fetch(`/api/admin/properties/${property.id}`, {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(op),
     }).catch(() => null);
@@ -100,7 +108,7 @@ export default function PropertyView({ initial, property, owner, today }: { init
 
         <div className={`${styles.panel} ${styles.two}`} style={{ gap: 0 }}>
           <div className={styles.pad}>
-            <div className={styles.cardHead}><div className={styles.sub}>Property</div><a className={styles.link} href={`/admin/properties/${property.id}/edit`}>Edit</a></div>
+            <div className={styles.cardHead}><div className={styles.sub}>Property</div>{demo ? null : <a className={styles.link} href={`/admin/properties/${property.id}/edit`}>Edit</a>}</div>
             <div>{addressLine(property)}</div>
             <div className={styles.sub}>{[bedBathLine(property), property.approvalLimit !== undefined ? `Approval limit $${property.approvalLimit}` : '', property.priceFloor !== undefined ? `Floor $${property.priceFloor}/night` : ''].filter(Boolean).join(' · ') || 'No details yet'}</div>
           </div>

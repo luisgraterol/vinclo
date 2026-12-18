@@ -6,7 +6,7 @@ import { updateOnboarding } from '@/lib/admin/ops';
 export const dynamic = 'force-dynamic';
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const session = await guard(req);
+  const session = await guard(req, { blockInDemo: true });
   if (session instanceof NextResponse) return session;
   const { id } = await ctx.params;
   const op = (await req.json().catch(() => null)) as Op | null;

@@ -1,0 +1,64 @@
+// Demo mode: sample owners, properties and onboardings built in code, never stored. Dates are relative to
+// today so the clocks always look alive. The pages read these instead of DynamoDB while the demo cookie is on,
+// and actions run in the browser only (applyOp is pure), so nothing here can reach real data or real reports.
+import type { Owner, Property } from './model';
+import { MILESTONES, PHASES, fromDay, toDay, type MilestoneKey, type Onboarding } from './onboarding';
+
+export const DEMO_COOKIE = 'vinclo_admin_demo';
+export const isDemoId = (id: string) => id.startsWith('demo-');
+
+const owner = (id: string, firstName: string, lastName: string, lang: 'en' | 'es', phone: string, email: string, founder = false): Owner => ({
+  id, firstName, lastName, name: `${firstName} ${lastName}`, lang, phone, email, founder, createdAt: '2026-01-01T00:00:00.000Z', version: 0,
+});
+
+type Spec = {
+  id: string; ownerId: string; express?: boolean; prop: Omit<Property, 'id' | 'ownerId' | 'createdAt' | 'version'>;
+  signed: number; // days ago
+  at?: Partial<Record<Exclude<MilestoneKey, 'signed'>, number>>; // days ago for each milestone reached
+  checks: number; // checklist items done, in order
+  pause?: { from: number; to?: number; reason: string }; // days ago
+};
+
+const SPECS: Spec[] = [
+  { id: 'demo-1', ownerId: 'demo-o1', prop: { address: '820 Brickell Ave', unit: '2104', neighborhood: 'Brickell', city: 'Miami', state: 'FL', zip: '33131', market: 'miami', bedrooms: 2, bathrooms: 2, halfBaths: 0, approvalLimit: 400, priceFloor: 190 }, signed: 1, checks: 2 },
+  { id: 'demo-2', ownerId: 'demo-o2', express: true, prop: { address: '1450 Collins Ave', unit: '12B', neighborhood: 'South Beach', city: 'Miami Beach', state: 'FL', zip: '33139', market: 'miami', bedrooms: 1, bathrooms: 1, halfBaths: 0, approvalLimit: 300, priceFloor: 160 }, signed: 4, at: { slotOpened: 3, accessReceived: 3, intakeComplete: 2 }, checks: 11 },
+  { id: 'demo-3', ownerId: 'demo-o3', prop: { address: '3301 NE 1st Ave', unit: '804', neighborhood: 'Edgewater', city: 'Miami', state: 'FL', zip: '33137', market: 'miami', bedrooms: 3, bathrooms: 2, halfBaths: 1, approvalLimit: 500, priceFloor: 240 }, signed: 14, at: { slotOpened: 12, accessReceived: 12, intakeComplete: 11, readinessSent: 10, readinessApproved: 8, purchasesDone: 4 }, checks: 25 },
+  { id: 'demo-4', ownerId: 'demo-o4', prop: { address: '2215 12th Ave S', neighborhood: '12 South', city: 'Nashville', state: 'TN', zip: '37204', market: 'nashville', bedrooms: 3, bathrooms: 2, halfBaths: 0, approvalLimit: 400, priceFloor: 210 }, signed: 22, at: { slotOpened: 20, accessReceived: 19, intakeComplete: 17, readinessSent: 15 }, checks: 16, pause: { from: 8, reason: 'Owner has not approved the Readiness' } },
+  { id: 'demo-5', ownerId: 'demo-o5', prop: { address: '908 Woodland St', neighborhood: 'East Nashville', city: 'Nashville', state: 'TN', zip: '37206', market: 'nashville', bedrooms: 2, bathrooms: 1, halfBaths: 0, approvalLimit: 350, priceFloor: 170 }, signed: 21, at: { slotOpened: 19, accessReceived: 18, intakeComplete: 16, readinessSent: 15, readinessApproved: 12, purchasesDone: 9, photosDelivered: 6 }, checks: 30 },
+  { id: 'demo-6', ownerId: 'demo-o1', prop: { address: '1010 Washington Ave', unit: '5C', neighborhood: 'South Beach', city: 'Miami Beach', state: 'FL', zip: '33139', market: 'miami', bedrooms: 2, bathrooms: 2, halfBaths: 0, approvalLimit: 400, priceFloor: 200 }, signed: 34, at: { slotOpened: 32, accessReceived: 31, intakeComplete: 30, readinessSent: 29, readinessApproved: 27, purchasesDone: 24, photosDelivered: 23, live: 21 }, checks: 38 },
+  { id: 'demo-7', ownerId: 'demo-o6', prop: { address: '700 Biscayne Blvd', unit: '3905', neighborhood: 'Downtown', city: 'Miami', state: 'FL', zip: '33132', market: 'miami', bedrooms: 1, bathrooms: 1, halfBaths: 1, approvalLimit: 300, priceFloor: 175 }, signed: 45, at: { slotOpened: 42, accessReceived: 40, intakeComplete: 38, readinessSent: 36, readinessApproved: 31, purchasesDone: 27, photosDelivered: 25, live: 23 }, checks: 39, pause: { from: 36, to: 34, reason: 'Waiting for the building to approve the vendor COIs' } },
+];
+
+export function demoData(today: string): { owners: Owner[]; properties: Property[]; onboardings: Onboarding[] } {
+  const ago = (n: number) => fromDay(toDay(today) - n);
+  const owners = [
+    owner('demo-o1', 'Carla', 'Mendoza', 'es', '(305) 555-0141', 'carla@example.com', true),
+    owner('demo-o2', 'David', 'Klein', 'en', '(305) 555-0172', 'david@example.com'),
+    owner('demo-o3', 'Sofía', 'Rojas', 'es', '(786) 555-0108', 'sofia@example.com'),
+    owner('demo-o4', 'Mike', 'Turner', 'en', '(615) 555-0126', 'mike@example.com'),
+    owner('demo-o5', 'Amy', 'Brooks', 'en', '(615) 555-0193', 'amy@example.com'),
+    owner('demo-o6', 'Luis', 'Ortega', 'es', '+5491155551234', 'luis@example.com'),
+  ];
+  const keys = PHASES.flatMap((ph) => ph.items.map((i) => i.key));
+  const properties: Property[] = [];
+  const onboardings: Onboarding[] = SPECS.map((s, i) => {
+    const created = `${ago(s.signed)}T15:00:00.000Z`;
+    properties.push({ ...s.prop, id: s.id, ownerId: s.ownerId, createdAt: `2026-01-0${i + 1}T00:00:00.000Z`, version: 0 });
+    const milestones: Onboarding['milestones'] = { signed: ago(s.signed) };
+    const log: Onboarding['log'] = [{ at: created, by: 'demo', text: 'Onboarding started' }];
+    for (const m of MILESTONES) {
+      const n = m.key === 'signed' ? undefined : s.at?.[m.key];
+      if (n === undefined) continue;
+      milestones[m.key] = ago(n);
+      log.push({ at: `${ago(n)}T16:00:00.000Z`, by: 'demo', text: `${m.label}: ${ago(n)}` });
+    }
+    const first = toDay(ago(s.signed));
+    const last = toDay(ago(Math.min(...Object.values(s.at ?? { x: 0 }))));
+    const checks: Record<string, string> = {};
+    keys.slice(0, s.checks).forEach((k, j) => { checks[k] = fromDay(first + Math.floor((j / Math.max(1, s.checks - 1)) * Math.max(0, last - first))); });
+    const pauses = s.pause ? [{ reason: s.pause.reason, from: ago(s.pause.from), ...(s.pause.to !== undefined ? { to: ago(s.pause.to) } : {}) }] : [];
+    for (const p of pauses) log.push({ at: `${p.from}T17:00:00.000Z`, by: 'demo', text: `Clock paused from ${p.from}: ${p.reason}` });
+    return { propertyId: s.id, express: !!s.express, milestones, pauses, checks, log, createdAt: created, version: 0 };
+  });
+  return { owners, properties, onboardings };
+}
