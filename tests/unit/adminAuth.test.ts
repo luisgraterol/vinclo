@@ -70,6 +70,14 @@ describe('cognito calls', () => {
     expect(await requestReset('a@b.co')).toEqual({ ok: false, reason: 'too_many_attempts' });
   });
 
+  it('logs why no code was sent to a user who never signed in, without the email', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch(400, { __type: 'NotAuthorizedException' });
+    expect(await requestReset('invited@b.co')).toEqual({ ok: true });
+    expect(warn).toHaveBeenCalledWith('[admin] reset code not sent:', 'NotAuthorizedException');
+    warn.mockRestore();
+  });
+
   it('fails closed when Cognito is not configured', async () => {
     expect(await signIn('a@b.co', 'pw')).toEqual({ ok: false, reason: 'not_configured' });
   });
