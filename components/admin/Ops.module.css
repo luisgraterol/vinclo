@@ -144,7 +144,7 @@
 .pick:focus-visible { outline: 2px solid var(--run); outline-offset: 1px; }
 .entry, .item { align-items: flex-start !important; }
 .entryHead { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
-.entryHead .chip { font-style: normal; }
+.entryHead > i { font-style: normal; }
 .chipOpen { color: var(--run); border-color: color-mix(in srgb, var(--run) 40%, var(--line)); }
 .entryText { display: block; margin-top: 3px; }
 .entryAside { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }

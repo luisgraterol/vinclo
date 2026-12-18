@@ -76,5 +76,6 @@ export function demoData(today: string, now = new Date()): { owners: Owner[]; pr
     e('demo-e9', 'demo-5', 6, { type: 'expense', date: ago(6), text: 'Photo retouching and a second set', amount: 410, ownerApproved: true }),
     e('demo-e10', 'demo-3', 3, { type: 'note', date: ago(3), text: 'Owner prefers WhatsApp voice notes in the evening.' }),
   ];
+  entries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return { owners, properties, onboardings, entries };
 }
