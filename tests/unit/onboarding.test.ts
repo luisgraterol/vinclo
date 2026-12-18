@@ -4,7 +4,7 @@ import { addressLine, bedBathLine, newOwner, newProperty } from '@/lib/admin/mod
 import { parseEdit, parseNewProperty } from '@/lib/admin/parse';
 import { applyEntryOp, claimHoursLeft, newEntry, overLimit, parseEntry, todayItems } from '@/lib/admin/entries';
 import { hasFilter, parseFilter, propertyMatches } from '@/lib/admin/filter';
-import { routineId, routinesFor, ROUTINES } from '@/lib/admin/routines';
+import { groupRoutines, routineId, routinesFor, ROUTINES } from '@/lib/admin/routines';
 import { phoneDigits } from '@/lib/admin/phone';
 import { messagesFor } from '@/lib/admin/onboardingMessages';
 
@@ -256,6 +256,25 @@ describe('routines', () => {
     expect(coi('2027-02-01')?.due).toBe('2027-02-01'); // Monday
     expect(coi('2026-08-01')?.due).toBe('2026-08-03'); // Saturday: first business day is Monday
     expect(at('2026-12-18').find((i) => i.key === 'improvement' && i.period === '2026-12')?.due).toBe('2026-12-07'); // first Monday
+  });
+
+  it('groups rows by routine and period with a progress count', () => {
+    const done = [routineId('pricing', '2026-12-14', 'a')];
+    const groups = groupRoutines(at('2026-12-18', done));
+    const g = groups.find((x) => x.key === 'pricing' && x.period === '2026-12-14')!;
+    expect(g).toMatchObject({ total: 1, doneCount: 1, complete: true, portfolio: false });
+    const send = groups.find((x) => x.key === 'sendFriday' && x.period === '2026-12-14')!;
+    expect(send).toMatchObject({ total: 2, doneCount: 0, complete: false, state: 'today' });
+    expect(groups.find((x) => x.key === 'compliance')?.portfolio).toBe(true);
+    // Open groups come before finished ones, most urgent first.
+    const firstDone = groups.findIndex((x) => x.complete);
+    expect(groups.slice(firstDone).every((x) => x.complete)).toBe(true);
+    expect(groups[0].state).toBe('overdue');
+  });
+
+  it('takes the most urgent state among the rows still open', () => {
+    const only = groupRoutines(at('2026-12-18', [routineId('prepFriday', '2026-12-14', 'a')])).find((x) => x.key === 'prepFriday' && x.period === '2026-12-14')!;
+    expect(only.state).toBe('overdue'); // b is still open and overdue
   });
 
   it('runs the quarterly reviews in January, April, July and October only', () => {

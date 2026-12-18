@@ -1,9 +1,10 @@
 // Routines from the Operations Playbook: what repeats every week, month and quarter. Pure functions, no I/O.
 // Each routine has a due date. Today shows it from its start date until it is done, and flags it overdue once
 // its due date has passed. A routine that is still open stays visible for a week after its period ends.
-import { fromDay, toDay } from './onboarding';
+import { fromDay, toDay, type Onboarding } from './onboarding';
 
 export type Scope = 'portfolio' | 'property';
+
 
 export interface RoutineDef {
   key: string;
@@ -117,3 +118,50 @@ export function routinesFor(input: { today: string; live: Record<string, string>
   const rank = { overdue: 0, today: 1, soon: 2 } as const;
   return out.sort((a, b) => Number(a.done) - Number(b.done) || rank[a.state] - rank[b.state] || a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
 }
+
+export interface RoutineGroup {
+  id: string;
+  key: string;
+  title: string;
+  hint: string;
+  when: string;
+  period: string;
+  due: string;
+  /** The most urgent state among the rows still open. */
+  state: RoutineItem['state'];
+  rows: RoutineItem[];
+  total: number;
+  doneCount: number;
+  complete: boolean;
+  /** One row for the whole portfolio, nothing to expand. */
+  portfolio: boolean;
+}
+
+const RANK = { overdue: 0, today: 1, soon: 2 } as const;
+
+/** One group per routine and period, with a progress count over its properties. Open and urgent groups first. */
+export function groupRoutines(items: RoutineItem[]): RoutineGroup[] {
+  const map = new Map<string, RoutineGroup>();
+  for (const i of items) {
+    const id = `${i.key}:${i.period}`;
+    let g = map.get(id);
+    if (!g) {
+      g = { id, key: i.key, title: i.title, hint: i.hint, when: i.when, period: i.period, due: i.due, state: 'soon', rows: [], total: 0, doneCount: 0, complete: false, portfolio: !i.propertyId };
+      map.set(id, g);
+    }
+    g.rows.push(i);
+  }
+  const groups = [...map.values()];
+  for (const g of groups) {
+    g.total = g.rows.length;
+    g.doneCount = g.rows.filter((r) => r.done).length;
+    g.complete = g.doneCount === g.total;
+    const open = g.rows.filter((r) => !r.done);
+    g.state = (open.length ? open : g.rows).reduce<RoutineItem['state']>((w, r) => (RANK[r.state] < RANK[w] ? r.state : w), 'soon');
+  }
+  return groups.sort((a, b) => Number(a.complete) - Number(b.complete) || RANK[a.state] - RANK[b.state] || a.due.localeCompare(b.due) || a.title.localeCompare(b.title));
+}
+
+/** Go-live date per property, from the onboardings that reached Live. */
+export const liveDates = (onboardings: Onboarding[]): Record<string, string> =>
+  Object.fromEntries(onboardings.filter((o) => o.milestones.live).map((o) => [o.propertyId, o.milestones.live as string]));

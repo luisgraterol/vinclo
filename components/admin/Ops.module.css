@@ -156,10 +156,6 @@
 .panel > header .btn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
 
 /* Routines and filters */
-.rgroup { border-top: 1px solid var(--line); }
-.rgroup:first-of-type { border-top: 0; }
-.rhead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 12px 14px 0; }
-.rhead .sub { margin: 0; }
 .rhint { margin: 2px 14px 6px; color: var(--muted); font-size: 12px; max-width: 70ch; }
 .rdone { opacity: 0.55; }
 .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: end; }
@@ -201,9 +197,26 @@
   .check { width: 22px; height: 22px; }
 }
 
+
+/* Grouped routines */
+.rg { border-top: 1px solid var(--line); }
+.rg:first-of-type { border-top: 0; }
+.rgrow { display: flex; gap: 10px; align-items: center; padding: 10px 14px; flex-wrap: wrap; }
+.rgmain { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: center; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; }
+button.rgmain { cursor: pointer; }
+div.rgmain, span.rgmain { display: block; }
+.rgtext { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.rgtitle { display: inline-flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.rgtitle .sub { margin: 0; }
+.rgprog { color: var(--muted); font-size: 12px; }
+.rhintInline { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; max-width: 70ch; }
+.rgbody { border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); background: color-mix(in srgb, var(--line) 12%, transparent); padding-bottom: 4px; }
+.rgbody .list li { padding-left: 32px; }
+.chev { flex: none; width: 14px; height: 14px; position: relative; }
+.chev::before { content: ''; position: absolute; left: 3px; top: 3px; width: 6px; height: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .12s; }
+.chevOpen::before { transform: rotate(45deg); top: 2px; }
 @media (max-width: 640px) {
-  .rgroup .list li { flex-wrap: wrap; }
-  .rgroup .list .grow { flex-basis: 100%; }
-  .rgroup .list .when, .rgroup .list .pill { margin-left: 0; }
-  .rgroup .list li > button { margin-left: auto; }
+  .rgmain { flex-basis: 100%; }
+  .rgrow .when, .rgrow .pill { margin-left: 0; }
+  .rgrow > .btn { margin-left: auto; }
 }

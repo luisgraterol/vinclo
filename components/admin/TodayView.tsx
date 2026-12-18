@@ -4,15 +4,16 @@ import { useMemo, useState } from 'react';
 import { todayItems, type Entry, type TodayItem } from '@/lib/admin/entries';
 import { changeEntry } from '@/lib/admin/entryClient';
 import { hasFilter, propertyMatches, type TodayFilter } from '@/lib/admin/filter';
-import { markRoutine } from '@/lib/admin/routineClient';
-import { routinesFor, type RoutineItem } from '@/lib/admin/routines';
+import { liveDates, routinesFor } from '@/lib/admin/routines';
 import type { Owner, Property } from '@/lib/admin/model';
 import type { Onboarding } from '@/lib/admin/onboarding';
 import QuickLog from './QuickLog';
 import RoutinesPanel from './RoutinesPanel';
+import { useRoutineDone } from './useRoutineDone';
 import styles from './Ops.module.css';
 
 const SEV = { crit: { cls: 'crit', label: 'Urgent' }, warn: { cls: 'warn', label: 'Soon' }, info: { cls: 'run', label: 'On track' } } as const;
+const queryOf = (f: TodayFilter) => new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]).toString();
 const ACTION = { claim: ['claim', 'Claim opened'], resolve: ['resolve', 'Mark done'] } as const;
 
 export default function TodayView({ properties, owners, onboardings, initial, today, demo, routineDone, initialFilter }: { properties: Property[]; owners: Owner[]; onboardings: Onboarding[]; initial: Entry[]; today: string; demo: boolean; routineDone: string[]; initialFilter: TodayFilter }) {
@@ -20,7 +21,7 @@ export default function TodayView({ properties, owners, onboardings, initial, to
   const [error, setError] = useState('');
   const [logging, setLogging] = useState(false);
   const [filter, setFilter] = useState(initialFilter);
-  const [done, setDone] = useState(() => new Set(routineDone));
+  const { done, error: routineError, toggle: toggleRoutines } = useRoutineDone(routineDone, demo);
   const now = useMemo(() => new Date(), []);
 
   // Everything below works on the properties that match the filter.
@@ -30,7 +31,7 @@ export default function TodayView({ properties, owners, onboardings, initial, to
   const vOnboardings = useMemo(() => onboardings.filter((o) => ids.has(o.propertyId)), [onboardings, ids]);
   const items = useMemo(() => todayItems({ entries: vEntries, properties: visible, onboardings: vOnboardings, today, now }), [vEntries, visible, vOnboardings, today, now]);
   const routines = useMemo(() => {
-    const live = Object.fromEntries(vOnboardings.filter((o) => o.milestones.live).map((o) => [o.propertyId, o.milestones.live as string]));
+    const live = liveDates(vOnboardings);
     // Routines that cover the whole portfolio do not belong to any one property, owner or market.
     return routinesFor({ today, live, done }).filter((i) => !hasFilter(filter) || i.propertyId);
   }, [vOnboardings, today, done, filter]);
@@ -41,22 +42,17 @@ export default function TodayView({ properties, owners, onboardings, initial, to
     const p = properties.find((x) => x.id === clean.property);
     if (p && ((clean.market && p.market !== clean.market) || (clean.owner && p.ownerId !== clean.owner))) delete clean.property;
     setFilter(clean);
-    const q = new URLSearchParams(Object.entries(clean).filter(([, v]) => v) as [string, string][]).toString();
+    const q = queryOf(clean);
     window.history.replaceState(null, '', q ? `?${q}` : window.location.pathname);
   }
   const ownerOptions = useMemo(() => owners.filter((o) => properties.some((p) => p.ownerId === o.id && (!filter.market || p.market === filter.market))), [owners, properties, filter.market]);
   const propertyOptions = useMemo(() => properties.filter((p) => propertyMatches(p, { market: filter.market, owner: filter.owner })), [properties, filter.market, filter.owner]);
 
-  async function toggleRoutine(i: RoutineItem, value: boolean) {
-    setError('');
-    const flip = (v: boolean) => setDone((d) => { const n = new Set(d); if (v) n.add(i.id); else n.delete(i.id); return n; });
-    flip(value);
-    try { await markRoutine(demo, i, value); } catch (err) { flip(!value); setError(err instanceof Error ? err.message : 'Could not save.'); }
-  }
   const options = useMemo(() => {
     const own = new Map(owners.map((o) => [o.id, o.name]));
     return properties.map((p) => ({ id: p.id, label: `${p.address}${p.unit ? `, ${p.unit}` : ''} · ${own.get(p.ownerId) ?? ''}` }));
   }, [properties, owners]);
+  const query = queryOf(filter);
   const count = (sev: TodayItem['sev']) => items.filter((i) => i.sev === sev).length;
 
   async function act(item: TodayItem) {
@@ -102,7 +98,7 @@ export default function TodayView({ properties, owners, onboardings, initial, to
           <div className={styles.tile}><span>Properties</span><b>{visible.length}</b><small>{hasFilter(filter) ? 'match the filter' : 'in the portfolio'}</small></div>
         </div>
 
-        {error ? <div className={styles.err} role="alert">{error}</div> : null}
+        {error || routineError ? <div className={styles.err} role="alert">{error || routineError}</div> : null}
 
         <div className={styles.panel}>
           <header>What needs you</header>
@@ -123,7 +119,7 @@ export default function TodayView({ properties, owners, onboardings, initial, to
           )}
         </div>
 
-        <RoutinesPanel items={routines} properties={properties} filtered={hasFilter(filter)} onToggle={toggleRoutine} />
+        <RoutinesPanel mode="today" items={routines} properties={properties} filtered={hasFilter(filter)} href={`/admin/routines${query ? `?${query}` : ''}`} onToggle={toggleRoutines} />
       </div>
     </>
   );
