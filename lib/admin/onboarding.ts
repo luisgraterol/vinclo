@@ -25,6 +25,7 @@ export interface LogEntry {
   at: string; // ISO
   by: string;
   text: string;
+  undo?: { kind: 'check' | 'milestone'; key: string }; // set on the entry a quick undo can reverse
 }
 
 export interface Onboarding {
@@ -217,7 +218,11 @@ export type Op =
   | { op: 'check'; key: string; date: string }
   | { op: 'startPause'; reason: string; date: string }
   | { op: 'endPause'; date: string }
-  | { op: 'note'; text: string };
+  | { op: 'note'; text: string }
+  | { op: 'undo' };
+
+/** A mis-tap can be reversed for this long, and only while it is the newest entry of the log. */
+export const UNDO_WINDOW_MS = 10 * 60_000;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (d: string) => DATE.test(d) && fromDay(toDay(d)) === d;
@@ -228,9 +233,9 @@ export class OpError extends Error {}
 
 export function applyOp(p: Onboarding, op: Op, by: string, today: string, now = new Date()): Onboarding {
   const next: Onboarding = { ...p, milestones: { ...p.milestones }, pauses: p.pauses.map((x) => ({ ...x })), checks: { ...p.checks }, log: [...p.log] };
-  const log = (text: string) => next.log.push({ at: now.toISOString(), by, text });
-  if (op.op !== 'note' && !validDate(op.date)) throw new OpError('invalid_date');
-  if (op.op !== 'note' && toDay(op.date) > toDay(today)) throw new OpError('future_date');
+  const log = (text: string, undo?: LogEntry['undo']) => next.log.push({ at: now.toISOString(), by, text, ...(undo ? { undo } : {}) });
+  if (op.op !== 'note' && op.op !== 'undo' && !validDate(op.date)) throw new OpError('invalid_date');
+  if (op.op !== 'note' && op.op !== 'undo' && toDay(op.date) > toDay(today)) throw new OpError('future_date');
 
   switch (op.op) {
     case 'milestone': {
@@ -241,17 +246,19 @@ export function applyOp(p: Onboarding, op: Op, by: string, today: string, now = 
       if (day0 && toDay(op.date) < toDay(day0)) throw new OpError('before_day0');
       next.milestones[op.key] = op.date;
       const label = MILESTONES.find((m) => m.key === op.key)!.label;
-      log(`${label}: ${op.date}`);
+      const undo = { kind: 'milestone' as const, key: op.key };
       if (op.key === 'live') {
+        log(`${label}: ${op.date}`);
         const c = clock(next, today);
-        log(`Guarantee ${c.met ? 'met' : 'MISSED'}: ${c.day} days counted${c.paused ? `, ${c.paused} paused` : ''}`);
-      }
+        log(`Guarantee ${c.met ? 'met' : 'MISSED'}: ${c.day} days counted${c.paused ? `, ${c.paused} paused` : ''}`, undo);
+      } else log(`${label}: ${op.date}`, undo);
       break;
     }
     case 'check': {
       if (!CHECK_KEYS.has(op.key)) throw new OpError('unknown_item');
       if (next.checks[op.key]) throw new OpError('locked');
       next.checks[op.key] = op.date;
+      log(`Done: ${PHASES.flatMap((ph) => ph.items).find((i) => i.key === op.key)!.text}`, { kind: 'check', key: op.key });
       break;
     }
     case 'startPause': {
@@ -271,6 +278,19 @@ export function applyOp(p: Onboarding, op: Op, by: string, today: string, now = 
       if (toDay(op.date) < toDay(open.from)) throw new OpError('before_pause');
       open.to = op.date;
       log(`Clock resumed on ${op.date} (${toDay(op.date) - toDay(open.from)} days paused)`);
+      break;
+    }
+    case 'undo': {
+      const last = next.log[next.log.length - 1];
+      if (!last?.undo || now.getTime() - Date.parse(last.at) > UNDO_WINDOW_MS) throw new OpError('cannot_undo');
+      if (last.undo.kind === 'check') delete next.checks[last.undo.key];
+      else {
+        if (last.undo.key === 'slotOpened' && (next.pauses.length || Object.keys(next.milestones).some((k) => k !== 'signed' && k !== 'slotOpened'))) throw new OpError('cannot_undo');
+        delete next.milestones[last.undo.key as MilestoneKey];
+        if (last.undo.key === 'live') next.log.pop(); // drop the guarantee line of the same tap
+      }
+      next.log.pop();
+      log(`Undone: ${last.text}`);
       break;
     }
     case 'note': {

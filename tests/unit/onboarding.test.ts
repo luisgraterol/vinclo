@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PHASES, applyOp, clock, newOnboarding, nextStep, OpError, pausedDays, type Onboarding } from '@/lib/admin/onboarding';
 import { addressLine, bedBathLine, newOwner, newProperty } from '@/lib/admin/model';
-import { parseNewProperty } from '@/lib/admin/parse';
+import { parseEdit, parseNewProperty } from '@/lib/admin/parse';
+import { phoneDigits } from '@/lib/admin/phone';
 import { messagesFor } from '@/lib/admin/onboardingMessages';
 
 const base = (): Onboarding => newOnboarding('p1', false, 'r@x.com', new Date('2026-01-01T00:00:00Z'));
@@ -130,5 +131,47 @@ describe('parseNewProperty', () => {
     expect(parseNewProperty({ owner: { id: 'o1' }, property: { ...property, zip: '331' } })).toEqual({ ok: false, error: 'zip' });
     expect(parseNewProperty({ owner: { id: 'o1' }, property: { ...property, city: '' } })).toEqual({ ok: false, error: 'city' });
     expect(parseNewProperty(null)).toEqual({ ok: false, error: 'bad_request' });
+  });
+});
+
+describe('quick undo', () => {
+  const t0 = new Date('2026-01-10T12:00:00Z');
+  const opened = () => applyOp(base(), { op: 'milestone', key: 'slotOpened', date: '2026-01-10' }, 'r', '2026-01-10', t0);
+
+  it('reverses a mis-tapped check and keeps an audit line', () => {
+    const p = applyOp(opened(), { op: 'check', key: 'p1.signed', date: '2026-01-10' }, 'r', '2026-01-10', t0);
+    const u = applyOp(p, { op: 'undo' }, 'r', '2026-01-10', new Date(t0.getTime() + 60_000));
+    expect(u.checks['p1.signed']).toBeUndefined();
+    expect(u.log.at(-1)?.text).toMatch(/^Undone: Done:/);
+    expect(() => applyOp(u, { op: 'undo' }, 'r', '2026-01-10', t0)).toThrow(OpError); // no chained undo
+  });
+
+  it('reverses Live together with its guarantee line', () => {
+    const p = applyOp(opened(), { op: 'milestone', key: 'live', date: '2026-01-12' }, 'r', '2026-01-12', t0);
+    const u = applyOp(p, { op: 'undo' }, 'r', '2026-01-12', t0);
+    expect(u.milestones.live).toBeUndefined();
+    expect(u.log.some((l) => l.text.startsWith('Guarantee'))).toBe(false);
+  });
+
+  it('expires after 10 minutes and only covers checks and milestones', () => {
+    const p = applyOp(opened(), { op: 'check', key: 'p1.signed', date: '2026-01-10' }, 'r', '2026-01-10', t0);
+    expect(() => applyOp(p, { op: 'undo' }, 'r', '2026-01-10', new Date(t0.getTime() + 11 * 60_000))).toThrow(OpError);
+    const paused = applyOp(opened(), { op: 'startPause', reason: 'x', date: '2026-01-10' }, 'r', '2026-01-10', t0);
+    expect(() => applyOp(paused, { op: 'undo' }, 'r', '2026-01-10', t0)).toThrow(OpError);
+  });
+});
+
+describe('edit and phone links', () => {
+  it('validates the edit body', () => {
+    const body = { property: { address: '1 A St', city: 'Miami', state: 'fl', zip: '33131', market: 'miami' }, owner: { firstName: 'A', lastName: 'B', lang: 'en' } };
+    expect(parseEdit(body)).toMatchObject({ ok: true });
+    expect(parseEdit({ ...body, owner: { ...body.owner, phone: '12' } })).toEqual({ ok: false, error: 'owner_phone' });
+    expect(parseEdit({ ...body, property: { ...body.property, zip: '1' } })).toEqual({ ok: false, error: 'zip' });
+  });
+
+  it('builds call and WhatsApp digits', () => {
+    expect(phoneDigits('(954) 100-1122')).toBe('19541001122');
+    expect(phoneDigits('+5491155551234')).toBe('5491155551234');
+    expect(phoneDigits(undefined)).toBeNull();
   });
 });
