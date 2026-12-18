@@ -199,7 +199,7 @@ export default function PropertyView({ initial, property, owner, today, demo, en
           </form>
           <ul className={styles.list}>
             {[...p.log].reverse().slice(0, allLog ? undefined : LOG_SHOWN).map((l, i) => (
-              <li key={i}><span className={styles.grow}>{l.text}<span className={styles.sub}>{who(l.by)}</span></span><span className={styles.when}>{stamp(l.at)}</span></li>
+              <li key={i}><span className={styles.grow}>{l.text.replace(/\d{4}-\d{2}-\d{2}/g, (d) => day(d, today))}<span className={styles.sub}>{who(l.by)}</span></span><span className={styles.when}>{stamp(l.at)}</span></li>
             ))}
           </ul>
           {p.log.length > LOG_SHOWN ? <button type="button" className={styles.more} onClick={() => setAllLog((v) => !v)}>{allLog ? 'Show less' : `Show all ${p.log.length}`}</button> : null}
