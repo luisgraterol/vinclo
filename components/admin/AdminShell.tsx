@@ -1,5 +1,5 @@
 import styles from './AdminShell.module.css';
-import NavLinks from './NavLinks';
+import NavLinks, { SettingsLink } from './NavLinks';
 import ThemeToggle from './ThemeToggle';
 
 export default function AdminShell({
@@ -29,6 +29,7 @@ export default function AdminShell({
             <span className={styles.avatar}>{initials}</span>
             <span title={email}>{email}</span>
           </div>
+          <SettingsLink />
           <ThemeToggle initial={theme} />
           <a href="/admin/logout">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
