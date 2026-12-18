@@ -278,3 +278,20 @@ def test_read_owners_uses_the_newest_dated_export_not_the_rewritten_latest(tmp_p
     put("exports/leads/leads-latest.csv", "vinclo_lead_key\nrewritten\n")
     _, rows = read_owners(storage_from_uri(str(tmp_path)), date(2026, 12, 18))
     assert [r["vinclo_lead_key"] for r in rows] == ["new"]
+
+
+def test_prioritize_puts_owners_with_more_complete_units_first():
+    from tasks.phone_enrich.main import prioritize
+
+    def unit(key, ok=True):
+        return {
+            "vinclo_lead_key": key,
+            "building": "B",
+            "city": "C",
+            "bedrooms": "2" if ok else "",
+            "bathrooms": "2" if ok else "",
+        }
+
+    units = [unit("a"), unit("b"), unit("b"), unit("b", ok=False), unit("c"), unit("c"), unit("c")]
+    owners = [{"vinclo_lead_key": k} for k in "abc"]
+    assert [o["vinclo_lead_key"] for o in prioritize(owners, units)] == ["c", "b", "a"]
