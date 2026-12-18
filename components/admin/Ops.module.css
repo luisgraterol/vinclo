@@ -135,6 +135,26 @@
 .toast button { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 4px; }
 .toastErr { background: var(--crit); color: #fff; }
 
+/* Activity and Today */
+.quick { border-bottom: 1px solid var(--line); background: var(--bg); }
+.chipsRow { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick { font: inherit; font-size: 13px; font-weight: 500; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 12px; min-height: 34px; cursor: pointer; }
+.pick:hover { background: var(--hover); }
+.pickOn { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+.pick:focus-visible { outline: 2px solid var(--run); outline-offset: 1px; }
+.entry, .item { align-items: flex-start !important; }
+.entryHead { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.entryHead .chip { font-style: normal; }
+.chipOpen { color: var(--run); border-color: color-mix(in srgb, var(--run) 40%, var(--line)); }
+.entryText { display: block; margin-top: 3px; }
+.entryAside { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.entryAside .when { margin-left: 0; }
+.item { border-left: 3px solid transparent; }
+.sev_crit { border-left-color: var(--crit); }
+.sev_warn { border-left-color: var(--warn); }
+.sev_info { border-left-color: transparent; }
+.panel > header .btn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+
 /* Settings */
 .setting { display: flex; gap: 20px; align-items: flex-start; justify-content: space-between; }
 .setting .sub { max-width: 60ch; margin-top: 4px; }

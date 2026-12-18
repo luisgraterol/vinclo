@@ -1,6 +1,7 @@
 // Demo mode: sample owners, properties and onboardings built in code, never stored. Dates are relative to
 // today so the clocks always look alive. The pages read these instead of DynamoDB while the demo cookie is on,
 // and actions run in the browser only (applyOp is pure), so nothing here can reach real data or real reports.
+import { newEntry, type Entry } from './entries';
 import type { Owner, Property } from './model';
 import { MILESTONES, PHASES, fromDay, toDay, type MilestoneKey, type Onboarding } from './onboarding';
 
@@ -29,7 +30,7 @@ const SPECS: Spec[] = [
   { id: 'demo-7', ownerId: 'demo-o6', prop: { address: '700 Biscayne Blvd', unit: '3905', neighborhood: 'Downtown', city: 'Miami', state: 'FL', zip: '33132', market: 'miami', bedrooms: 1, bathrooms: 1, halfBaths: 1, approvalLimit: 300, priceFloor: 175 }, signed: 45, at: { slotOpened: 42, accessReceived: 40, intakeComplete: 38, readinessSent: 36, readinessApproved: 31, purchasesDone: 27, photosDelivered: 25, live: 23 }, checks: 39, pause: { from: 36, to: 34, reason: 'Waiting for the building to approve the vendor COIs' } },
 ];
 
-export function demoData(today: string): { owners: Owner[]; properties: Property[]; onboardings: Onboarding[] } {
+export function demoData(today: string, now = new Date()): { owners: Owner[]; properties: Property[]; onboardings: Onboarding[]; entries: Entry[] } {
   const ago = (n: number) => fromDay(toDay(today) - n);
   const owners = [
     owner('demo-o1', 'Carla', 'Mendoza', 'es', '(305) 555-0141', 'carla@example.com', true),
@@ -60,5 +61,20 @@ export function demoData(today: string): { owners: Owner[]; properties: Property
     for (const p of pauses) log.push({ at: `${p.from}T17:00:00.000Z`, by: 'demo', text: `Clock paused from ${p.from}: ${p.reason}` });
     return { propertyId: s.id, express: !!s.express, milestones, pauses, checks, log, createdAt: created, version: 0 };
   });
-  return { owners, properties, onboardings };
+  const e = (id: string, propertyId: string, daysAgo: number, input: Parameters<typeof newEntry>[0], extra: Partial<Entry> = {}): Entry => ({
+    ...newEntry(input, propertyId, id, 'demo', new Date(`${ago(daysAgo)}T15:00:00.000Z`)), ...extra,
+  });
+  const entries: Entry[] = [
+    e('demo-e1', 'demo-6', 3, { type: 'turnover', date: ago(3), text: 'Checkout clean and inspection. Two towels replaced.' }),
+    e('demo-e2', 'demo-6', 8, { type: 'turnover', date: ago(8), text: 'Checkout clean. No issues.' }),
+    e('demo-e3', 'demo-6', 5, { type: 'expense', date: ago(5), text: 'Cleaning supplies and bulbs', amount: 85 }),
+    e('demo-e4', 'demo-6', 1, { type: 'expense', date: ago(1), text: 'Replace the dishwasher', amount: 620, ownerApproved: false }),
+    e('demo-e5', 'demo-6', 2, { type: 'request', date: ago(2), text: 'Owner wants to block Dec 24 to 27 for family' }),
+    e('demo-e6', 'demo-6', 4, { type: 'repair', date: ago(4), text: 'Balcony door lock sticks', amount: 60 }),
+    e('demo-e7', 'demo-7', 0, { type: 'incident', date: today, text: 'Guest broke the glass shower door', amount: 780 }, { createdAt: new Date(now.getTime() - 20 * 3_600_000).toISOString() }),
+    e('demo-e8', 'demo-7', 5, { type: 'incident', date: ago(5), text: 'Stain on the living room sofa', amount: 140 }, { claimOpened: true }),
+    e('demo-e9', 'demo-5', 6, { type: 'expense', date: ago(6), text: 'Photo retouching and a second set', amount: 410, ownerApproved: true }),
+    e('demo-e10', 'demo-3', 3, { type: 'note', date: ago(3), text: 'Owner prefers WhatsApp voice notes in the evening.' }),
+  ];
+  return { owners, properties, onboardings, entries };
 }
