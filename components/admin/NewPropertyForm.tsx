@@ -118,9 +118,9 @@ export default function NewPropertyForm({ owners }: { owners: Owner[] }) {
           </div>
 
           <div className={styles.actions}>
-            <button className={`${styles.btn} ${styles.primary}`} disabled={busy}>{busy ? 'Saving…' : 'Create property'}</button>
-            <a className={styles.btn} href="/admin/properties">Cancel</a>
             {error ? <span className={styles.err} role="alert">{error}</span> : null}
+            <a className={styles.btn} href="/admin/properties">Cancel</a>
+            <button className={`${styles.btn} ${styles.primary}`} disabled={busy}>{busy ? 'Saving…' : 'Create property'}</button>
           </div>
         </form>
       </div>
