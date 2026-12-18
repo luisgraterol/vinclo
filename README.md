@@ -59,3 +59,11 @@ aws cognito-idp admin-create-user --user-pool-id <pool id> --username person@vin
   --user-attributes Name=email,Value=person@vinclorealestate.com Name=email_verified,Value=true
 ```
 
+The invitation carries a temporary password that lasts 7 days. Until it is used, "Forgot your password?"
+sends no code (Cognito does not reset users in `FORCE_CHANGE_PASSWORD`). To send a new invitation:
+
+```sh
+aws cognito-idp admin-create-user --user-pool-id <pool id> --username person@vinclorealestate.com \
+  --message-action RESEND
+```
+

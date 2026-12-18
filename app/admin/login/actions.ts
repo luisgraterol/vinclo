@@ -68,7 +68,7 @@ async function resetAction(_: LoginState, data: FormData): Promise<LoginState> {
   return { step: 'signin', email, info: 'Password updated. Sign in with the new one.' };
 }
 
-/** One entry point for every step of the login screen; the hidden `intent` field picks the step. */
+/** One entry point for every step of the login screen; the `intent` of the pressed button picks the step. */
 export async function loginAction(prev: LoginState, data: FormData): Promise<LoginState> {
   switch (text(data, 'intent')) {
     case 'new_password':

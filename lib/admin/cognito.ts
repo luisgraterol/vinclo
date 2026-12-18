@@ -114,7 +114,11 @@ export async function setNewPassword(email: string, newPassword: string, session
   }
 }
 
-/** Emails a reset code. Always reports success so the form does not reveal which emails exist. */
+/**
+ * Emails a reset code. Always reports success so the form does not reveal which emails exist.
+ * Cognito sends no code (NotAuthorizedException) to users who have not replaced their temporary
+ * password yet; they need the invitation email, so the form says so to everyone.
+ */
 export async function requestReset(email: string): Promise<{ ok: true } | { ok: false; reason: FailureReason }> {
   const cfg = authConfig();
   if (!cfg) return { ok: false, reason: 'not_configured' };
@@ -123,6 +127,8 @@ export async function requestReset(email: string): Promise<{ ok: true } | { ok: 
     return { ok: true };
   } catch (err) {
     const reason = fail(err).reason;
+    // The form hides this failure, so leave a trace of it. The code carries no user data.
+    if (err instanceof CognitoError) console.warn('[admin] reset code not sent:', err.code);
     return reason === 'too_many_attempts' ? { ok: false, reason } : { ok: true };
   }
 }

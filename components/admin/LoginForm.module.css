@@ -23,12 +23,21 @@
 .card h1 { margin: 6px 0 0; font-size: 18px; font-weight: 600; letter-spacing: -0.015em; }
 .lede { margin: -8px 0 2px; color: var(--muted); }
 .lede b { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
-.card label { display: flex; flex-direction: column; gap: 5px; font-weight: 500; }
+.card label, .field { display: flex; flex-direction: column; gap: 5px; font-weight: 500; }
 .card input:not([type='hidden']) {
   height: 36px; padding: 0 10px; font: inherit; color: var(--ink); background: var(--bg);
   border: 1px solid var(--line); border-radius: 6px;
 }
 .card input:not([type='hidden']):focus-visible { outline: 2px solid var(--run); outline-offset: 0; border-color: transparent; }
+.field label { display: block; }
+.password { position: relative; display: flex; }
+.card .password input { flex: 1; min-width: 0; padding-right: 38px; }
+.reveal {
+  position: absolute; inset: 0 0 0 auto; width: 36px; display: grid; place-items: center; padding: 0;
+  color: var(--muted); background: none; border: 0; border-radius: 6px; cursor: pointer;
+}
+.reveal:hover { color: var(--ink); }
+.reveal:focus-visible { outline: 2px solid var(--run); outline-offset: -2px; }
 .primary {
   height: 36px; margin-top: 4px; font: inherit; font-weight: 600; cursor: pointer;
   color: var(--panel); background: var(--accent); border: 0; border-radius: 6px;
