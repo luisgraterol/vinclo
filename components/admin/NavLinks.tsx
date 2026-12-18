@@ -1,0 +1,28 @@
+'use client';
+
+import { usePathname } from 'next/navigation';
+import styles from './AdminShell.module.css';
+
+const ICON = { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
+
+const LINKS = [
+  { href: '/admin', label: 'Monitor', exact: true, icon: <path d="M1.5 8h3l2-5 3 10 2-5h3" /> },
+  { href: '/admin/properties', label: 'Properties', exact: false, icon: <path d="M2 7.5 8 2.5l6 5M3.5 6.5v7h9v-7M6.5 13.5v-4h3v4" /> },
+];
+
+export default function NavLinks() {
+  const path = usePathname();
+  return (
+    <>
+      {LINKS.map((l) => {
+        const active = l.exact ? path === l.href : path.startsWith(l.href);
+        return (
+          <a key={l.href} href={l.href} aria-current={active ? 'page' : undefined} className={active ? styles.active : undefined}>
+            <svg {...ICON}>{l.icon}</svg>
+            {l.label}
+          </a>
+        );
+      })}
+    </>
+  );
+}

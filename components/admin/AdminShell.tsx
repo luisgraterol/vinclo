@@ -1,4 +1,5 @@
 import styles from './AdminShell.module.css';
+import NavLinks from './NavLinks';
 import ThemeToggle from './ThemeToggle';
 
 export default function AdminShell({
@@ -19,12 +20,7 @@ export default function AdminShell({
         </div>
         <nav aria-label="Admin" className={styles.nav}>
           <div className={styles.label}>Operations</div>
-          <a href="/admin" aria-current="page" className={styles.active}>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M1.5 8h3l2-5 3 10 2-5h3" />
-            </svg>
-            Monitor
-          </a>
+          <NavLinks />
         </nav>
         <div className={styles.foot}>
           <div className={styles.user}>
