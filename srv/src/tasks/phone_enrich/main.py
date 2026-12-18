@@ -22,6 +22,7 @@ import csv
 import io
 import logging
 import os
+import re
 import sys
 import tempfile
 from collections import defaultdict
@@ -82,6 +83,7 @@ EXCLUDED_COLUMNS = [
     "reason",
     "vinclo_lead_key",
 ]
+DATED_EXPORT = re.compile(r"/year=(?P<y>\d{4})/month=(?P<m>\d{2})/day=(?P<d>\d{2})/")
 NO_ADDRESS = "missing address"
 NO_ROOMS = "missing bedrooms or bathrooms"
 NO_PHONE = "no phone found"
@@ -129,12 +131,17 @@ def write_csv(storage: Storage, key: str, columns: list[str], rows: list[dict[st
 
 
 def read_owners(storage: Storage, today: date) -> tuple[list[str], list[dict[str, str]]]:
-    """Today's normalize output, untouched by an earlier run (`leads-latest.csv` is rewritten
-    below, so reading it back would lose the public-record phones)."""
-    dated = export_key("leads", today)
-    return read_csv(
-        storage, dated if dated in storage.list_keys(dated) else latest_export_key("leads")
-    )
+    """The newest dated normalize output, untouched by an earlier run (`leads-latest.csv` is
+    rewritten below, so reading it back would lose the public-record and shared phones).
+    Newest, not today's: a run after midnight UTC must not fall back to its own output."""
+    dated = {}
+    for key in storage.list_keys(export_key("leads", today).rsplit("/year=", 1)[0] + "/"):
+        found = DATED_EXPORT.search(key)
+        if found and key.endswith("/leads.csv"):
+            day = date(int(found["y"]), int(found["m"]), int(found["d"]))
+            if day <= today:
+                dated[day] = key
+    return read_csv(storage, dated[max(dated)] if dated else latest_export_key("leads"))
 
 
 # --------------------------------------------------------------------------- rules
