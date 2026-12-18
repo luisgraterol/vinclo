@@ -1,11 +1,10 @@
 // Routines from the Operations Playbook: what repeats every week, month and quarter. Pure functions, no I/O.
 // Each routine has a due date. Today shows it from its start date until it is done, and flags it overdue once
 // its due date has passed. A routine that is still open stays visible for a week after its period ends.
-import { fromDay, toDay } from './onboarding';
+import { fromDay, toDay, type Onboarding } from './onboarding';
 
 export type Scope = 'portfolio' | 'property';
 
-import type { Onboarding } from './onboarding';
 
 export interface RoutineDef {
   key: string;
