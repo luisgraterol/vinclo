@@ -260,3 +260,21 @@ def test_write_csv_drops_columns_an_older_cache_carried(tmp_path):
     write_csv(storage, "enrichment/phones/phones-latest.csv", PHONES_COLUMNS, [old])
     columns, rows = read_csv(storage, "enrichment/phones/phones-latest.csv")
     assert columns == PHONES_COLUMNS and rows[0]["vinclo_lead_key"] == "mia-1"
+
+
+def test_read_owners_uses_the_newest_dated_export_not_the_rewritten_latest(tmp_path):
+    from datetime import date
+
+    from common.storage import storage_from_uri
+    from tasks.phone_enrich.main import read_owners
+
+    def put(rel, text):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    put("exports/leads/year=2026/month=12/day=14/leads.csv", "vinclo_lead_key\nold\n")
+    put("exports/leads/year=2026/month=12/day=17/leads.csv", "vinclo_lead_key\nnew\n")
+    put("exports/leads/leads-latest.csv", "vinclo_lead_key\nrewritten\n")
+    _, rows = read_owners(storage_from_uri(str(tmp_path)), date(2026, 12, 18))
+    assert [r["vinclo_lead_key"] for r in rows] == ["new"]
