@@ -38,7 +38,7 @@ export default function PropertiesView({ properties, owners, onboardings, today 
                       <tr key={p.id}>
                         <td>
                           <a className={styles.rowlink} href={`/admin/properties/${p.id}`}>{p.address}{p.unit ? `, ${p.unit}` : ''}</a>
-                          <div className={styles.sub}>{[p.neighborhood, p.city].filter(Boolean).join(', ')} · {owner?.name ?? 'Unknown owner'}{owner?.founder ? ' · Founder' : ''}{bedBathLine(p) ? ` · ${bedBathLine(p)}` : ''}</div>
+                          <div className={styles.sub}>{[p.neighborhood, p.city].filter(Boolean).join(', ')} · {owner?.name ?? 'Unknown owner'}{owner?.founder ? ' · Founding member' : ''}{bedBathLine(p) ? ` · ${bedBathLine(p)}` : ''}</div>
                         </td>
                         <td>
                           <span className={`${styles.pill} ${styles[pill.cls]}`}><i />{pill.label}</span>

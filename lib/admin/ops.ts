@@ -3,7 +3,7 @@ import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws
 import { dynamo } from './aws';
 import { newOwner, newProperty, type Owner, type Property } from './model';
 import { applyOp, newOnboarding, type Onboarding, type Op } from './onboarding';
-import type { NewPropertyRequest } from './parse';
+import type { EditRequest, NewPropertyRequest } from './parse';
 
 const TABLE = process.env.OPS_TABLE_NAME || 'vinclo-ops';
 // One table, one partition per record type: pk = type, sk = id (an onboarding's id is its property's id).
@@ -74,4 +74,27 @@ export async function updateOnboarding(propertyId: string, op: Op, by: string): 
     }),
   );
   return next;
+}
+
+/** Updates a property and its owner together. Either record changing under us fails the version check. */
+export async function updateDetails(propertyId: string, req: EditRequest): Promise<'not_found' | 'ok'> {
+  const property = await getProperty(propertyId);
+  const owner = property ? await getOwner(property.ownerId) : null;
+  if (!property || !owner) return 'not_found';
+  const put = (pk: string, sk: string, data: { version: number }, was: number) => ({
+    Put: {
+      TableName: TABLE,
+      Item: { pk, sk, data },
+      ConditionExpression: '#d.version = :v', // "data" is a DynamoDB reserved word
+      ExpressionAttributeNames: { '#d': 'data' },
+      ExpressionAttributeValues: { ':v': was },
+    },
+  });
+  const nextProperty = { ...property, ...req.property, version: property.version + 1 };
+  const nextOwner = { ...owner, ...req.owner, name: `${req.owner.firstName} ${req.owner.lastName}`, version: owner.version + 1 };
+  // Optional fields that were cleared must disappear, not keep their old value.
+  for (const k of ['unit', 'neighborhood', 'bedrooms', 'bathrooms', 'halfBaths', 'approvalLimit', 'priceFloor'] as const) if (req.property[k] === undefined) delete nextProperty[k];
+  for (const k of ['email', 'phone'] as const) if (req.owner[k] === undefined) delete nextOwner[k];
+  await dynamo().send(new TransactWriteCommand({ TransactItems: [put(PROPERTY, property.id, nextProperty, property.version), put(OWNER, owner.id, nextOwner, owner.version)] }));
+  return 'ok';
 }

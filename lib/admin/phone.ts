@@ -20,3 +20,11 @@ export function normalizePhone(input: string): string | null {
   if (/^\+\d{8,15}$/.test(f)) return f;
   return null;
 }
+
+/** Digits with country code for tel: and WhatsApp links, or null when the phone is not a complete number. */
+export function phoneDigits(phone: string | undefined): string | null {
+  if (!phone) return null;
+  const d = phone.replace(/\D/g, '');
+  if (phone.startsWith('+')) return d;
+  return d.length === 10 ? `1${d}` : null;
+}

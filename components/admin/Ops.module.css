@@ -78,17 +78,27 @@
 .list li { display: flex; gap: 10px; align-items: center; padding: 9px 14px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
 .list li:last-child { border-bottom: 0; }
 .list .grow { flex: 1; min-width: 0; }
-.list .when { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.list .when, .when { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .check { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); flex: none; display: grid; place-items: center; cursor: pointer; padding: 0; color: transparent; }
 .check:hover:not(:disabled) { border-color: var(--accent); }
 .check.on { background: var(--ok); border-color: var(--ok); color: #fff; cursor: default; }
 .check svg { width: 11px; height: 11px; }
+.phaseBox > summary { cursor: pointer; list-style: none; }
+.phaseBox > summary::-webkit-details-marker { display: none; }
+.phaseBox > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); margin-right: 10px; flex: none; align-self: center; transition: transform .12s; }
+.phaseBox[open] > summary::before { transform: rotate(45deg); }
+.phaseBox > summary span:first-of-type { flex: 1; }
 .phase { padding: 8px 14px; background: var(--bg); border-bottom: 1px solid var(--line); border-top: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; }
 .phase:first-child { border-top: 0; }
 
 .msg { border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
 .msg:last-child { border-bottom: 0; }
-.msg summary { padding: 10px 14px; cursor: pointer; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.msg summary { padding: 10px 14px; cursor: pointer; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; list-style: none; }
+.msg summary::-webkit-details-marker { display: none; }
+.msg summary::after { content: ''; width: 6px; height: 6px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); margin-left: 4px; flex: none; transition: transform .12s; }
+.msg[open] summary::after { transform: rotate(-135deg); }
+.msg summary .sub { margin-top: 0; }
+.msg summary .chips { margin-left: auto; display: flex; gap: 6px; }
 .msg summary b { font-weight: 500; }
 .msg .text { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 8px; }
 .msg pre { margin: 0; white-space: pre-wrap; font: inherit; font-size: 13px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
@@ -101,7 +111,35 @@
 .checks label { display: inline-flex; gap: 6px; align-items: center; color: var(--ink); font-size: 13px; font-weight: 400; }
 .actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; padding-top: 22px; border-top: 1px solid var(--line); margin-top: 18px; align-items: center; flex-wrap: wrap; grid-column: 1 / -1; }
 
+/* Detail view */
+.name { display: block; }
+.name { font-weight: 500; }
+.list .grow > .sub { display: block; margin-top: 2px; }
+.mile { min-height: 52px; }
+.setter { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
+.setter .input { width: 146px; padding: 6px 8px; font-size: 13px; }
+.inline { display: flex; gap: 8px; flex-wrap: wrap; }
+.inline .input { flex: 1 1 260px; width: auto; }
+.bar { height: 4px; border-radius: 2px; background: var(--hover); margin-top: 6px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--ok); }
+.tile span .chip { margin-left: 4px; font-style: normal; }
+.cardHead { display: flex; justify-content: space-between; align-items: center; }
+.link { color: var(--run); font-size: 12px; font-weight: 500; text-decoration: none; }
+.link:hover { text-decoration: underline; }
+.ownerCard { border-left: 1px solid var(--line); }
+.contact { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin-top: 1px; }
+.contact a { color: var(--run); text-decoration: none; }
+.contact a:hover { text-decoration: underline; }
+.more { display: block; width: 100%; font: inherit; font-size: 12px; color: var(--run); background: none; border: 0; border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); padding: 10px; cursor: pointer; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; display: flex; gap: 14px; align-items: center; background: var(--accent); color: var(--panel); border-radius: 8px; padding: 10px 14px; font-size: 13px; box-shadow: 0 6px 20px rgba(16, 24, 40, 0.22); max-width: calc(100vw - 32px); }
+.toast button { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 4px; }
+.toastErr { background: var(--crit); color: #fff; }
+
 @media (max-width: 760px) {
+  .ownerCard { border-left: 0; border-top: 1px solid var(--line); }
+  .mile { flex-wrap: wrap; }
+  .setter { margin-left: 0; width: 100%; }
+  .setter .input { flex: 1; width: auto; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tile:nth-child(3) { border-left: 0; }
   .tile:nth-child(n + 3) { border-top: 1px solid var(--line); }
