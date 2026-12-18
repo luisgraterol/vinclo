@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { MILESTONES, PHASES, clock, nextStep, progress, type Op, type Property } from '@/lib/admin/onboarding';
+import { addressLine, bedBathLine, type Owner, type Property } from '@/lib/admin/model';
+import { MILESTONES, PHASES, clock, nextStep, progress, type Onboarding, type Op } from '@/lib/admin/onboarding';
 import { messagesFor } from '@/lib/admin/onboardingMessages';
 import { clockPill } from './propertyUi';
 import styles from './Ops.module.css';
@@ -30,7 +31,7 @@ function Copy({ text, label }: { text: string; label: string }) {
   );
 }
 
-export default function PropertyView({ initial, today }: { initial: Property; today: string }) {
+export default function PropertyView({ initial, property, owner, today }: { initial: Onboarding; property: Property; owner: Owner; today: string }) {
   const [p, setP] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -38,27 +39,26 @@ export default function PropertyView({ initial, today }: { initial: Property; to
   const [note, setNote] = useState('');
 
   const c = useMemo(() => clock(p, today), [p, today]);
-  const pill = clockPill(c, p.status);
+  const pill = clockPill(c);
   const next = nextStep(p);
   const pr = progress(p);
   const open = p.pauses.find((x) => !x.to);
-  const messages = useMemo(() => messagesFor(p, today), [p, today]);
+  const messages = useMemo(() => messagesFor(p, owner, property, today), [p, owner, property, today]);
 
   async function run(op: Op): Promise<boolean> {
     setBusy(true);
     setError('');
-    const res = await fetch(`/api/admin/properties/${p.id}`, {
+    const res = await fetch(`/api/admin/properties/${property.id}`, {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(op),
     }).catch(() => null);
     setBusy(false);
-    if (res?.ok) { setP((await res.json()).property); return true; }
+    if (res?.ok) { setP((await res.json()).onboarding); return true; }
     const code = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
     setError((code && ERRORS[code]) || 'Could not save. Try again.');
     return false;
   }
 
-  const title = p.unit ? `${p.address}, ${p.unit}` : p.address;
-  const place = [p.neighborhood, p.city, p.zip].filter(Boolean).join(' · ');
+  const title = property.unit ? `${property.address}, ${property.unit}` : property.address;
   return (
     <>
       <div className={styles.top}>
@@ -70,7 +70,20 @@ export default function PropertyView({ initial, today }: { initial: Property; to
           <div className={styles.tile}><span>Day</span><b className={styles[pill.cls === 'mute' ? 'muted' : pill.cls]}>{c.started ? `${c.day} of 14` : '·'}</b><small>{c.started ? (c.finished ? 'at go-live' : 'minus paused days') : 'Day 0 not set'}</small></div>
           <div className={styles.tile}><span>{c.finished ? 'Guarantee' : 'Launch by'}</span><b className={c.finished ? (c.met ? styles.ok : styles.crit) : undefined}>{c.finished ? (c.met ? 'Met' : 'Missed') : (c.deadline ?? '·')}</b><small>{c.finished ? 'live in ≤ 14 days' : c.daysLeft !== undefined ? `${c.daysLeft} days left` : 'starts at Day 0'}</small></div>
           <div className={styles.tile}><span>Paused</span><b>{c.paused} days</b><small>{open ? 'clock paused now' : `${p.pauses.length} pauses`}</small></div>
-          <div className={styles.tile}><span>Checklist</span><b>{pr.done} of {pr.total}</b><small>{p.ownerName} · {p.lang === 'es' ? 'Spanish' : 'English'}</small></div>
+          <div className={styles.tile}><span>Checklist</span><b>{pr.done} of {pr.total}</b><small>{p.express ? 'Express track' : 'Standard track'}</small></div>
+        </div>
+
+        <div className={`${styles.panel} ${styles.two}`} style={{ gap: 0 }}>
+          <div className={styles.pad}>
+            <div className={styles.sub}>Property</div>
+            <div>{addressLine(property)}</div>
+            <div className={styles.sub}>{[bedBathLine(property), property.approvalLimit !== undefined ? `Approval limit $${property.approvalLimit}` : '', property.priceFloor !== undefined ? `Floor $${property.priceFloor}/night` : ''].filter(Boolean).join(' · ') || 'No details yet'}</div>
+          </div>
+          <div className={styles.pad} style={{ borderLeft: '1px solid var(--line)' }}>
+            <div className={styles.sub}>Owner</div>
+            <div>{owner.name} {owner.founder ? <span className={styles.chip}>Founder</span> : null}</div>
+            <div className={styles.sub}>{[owner.phone, owner.email, owner.lang === 'es' ? 'Spanish' : 'English'].filter(Boolean).join(' · ')}</div>
+          </div>
         </div>
 
         {error ? <div className={styles.err} role="alert">{error}</div> : null}

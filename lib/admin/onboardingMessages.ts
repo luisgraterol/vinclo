@@ -1,4 +1,5 @@
-import { addressLine, clock, type Lang, type Property } from './onboarding';
+import { addressLine, type Lang, type Owner, type Property } from './model';
+import { clock, type Onboarding } from './onboarding';
 
 // Owner-facing onboarding messages (Onboarding Playbook scripts). Known values are filled in;
 // anything we cannot know yet stays as [bracketed] text for Rafael to complete before sending.
@@ -95,19 +96,18 @@ export interface RenderedMessage extends Omit<Message, 'subject' | 'body'> {
 }
 
 /** Messages for a property, in the owner's language, with the known values filled in. */
-export function messagesFor(p: Property, today: string): RenderedMessage[] {
-  const first = p.ownerFirstName || p.ownerName.trim().split(/\s+/)[0] || '[name]';
-  const c = clock(p, today);
+export function messagesFor(o: Onboarding, owner: Owner, prop: Property, today: string): RenderedMessage[] {
+  const c = clock(o, today);
   const vars: Record<string, string> = {
-    name: first,
-    property: addressLine(p),
-    slotDate: fmt(p.milestones.slotOpened),
+    name: owner.firstName || '[name]',
+    property: addressLine(prop),
+    slotDate: fmt(o.milestones.slotOpened),
     launchDate: fmt(c.deadline),
   };
   const fill = (s: string) => s.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? `{${k}}`);
   return MESSAGES.map(({ subject, body, ...rest }) => ({
     ...rest,
-    subject: subject ? fill(subject[p.lang]) : undefined,
-    body: fill(body[p.lang]),
+    subject: subject ? fill(subject[owner.lang]) : undefined,
+    body: fill(body[owner.lang]),
   }));
 }

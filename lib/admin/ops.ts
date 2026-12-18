@@ -1,56 +1,77 @@
 import { randomUUID } from 'node:crypto';
-import { GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { dynamo } from './aws';
-import { applyOp, newProperty, type Op, type Property } from './onboarding';
+import { newOwner, newProperty, type Owner, type Property } from './model';
+import { applyOp, newOnboarding, type Onboarding, type Op } from './onboarding';
+import type { NewPropertyRequest } from './parse';
 
 const TABLE = process.env.OPS_TABLE_NAME || 'vinclo-ops';
-const PK = 'PROPERTY';
+// One table, one partition per record type: pk = type, sk = id (an onboarding's id is its property's id).
+const OWNER = 'OWNER';
+const PROPERTY = 'PROPERTY';
+const ONBOARDING = 'ONBOARDING';
 
 /** Today in the markets' time zone (Miami and Nashville), as YYYY-MM-DD. */
 export function todayET(now = new Date()): string {
   return now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 }
 
-export async function listProperties(): Promise<Property[]> {
+async function list<T>(pk: string): Promise<T[]> {
   const res = await dynamo().send(
-    new QueryCommand({ TableName: TABLE, KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': PK } }),
+    new QueryCommand({ TableName: TABLE, KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': pk } }),
   );
-  const items = (res.Items ?? []).map((i) => i.data as Property);
-  return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return (res.Items ?? []).map((i) => i.data as T);
 }
 
-export async function getProperty(id: string): Promise<Property | null> {
-  const res = await dynamo().send(new GetCommand({ TableName: TABLE, Key: { pk: PK, sk: id } }));
-  return (res.Item?.data as Property) ?? null;
+async function get<T>(pk: string, sk: string): Promise<T | null> {
+  const res = await dynamo().send(new GetCommand({ TableName: TABLE, Key: { pk, sk } }));
+  return (res.Item?.data as T) ?? null;
 }
 
-async function put(p: Property, expectedVersion?: number): Promise<void> {
+const newestFirst = <T extends { createdAt: string }>(a: T[]) => a.sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+
+export const listOwners = async () => newestFirst(await list<Owner>(OWNER));
+export const listProperties = async () => newestFirst(await list<Property>(PROPERTY));
+export const listOnboardings = () => list<Onboarding>(ONBOARDING);
+export const getOwner = (id: string) => get<Owner>(OWNER, id);
+export const getProperty = (id: string) => get<Property>(PROPERTY, id);
+export const getOnboarding = (propertyId: string) => get<Onboarding>(ONBOARDING, propertyId);
+
+const put = (pk: string, sk: string, data: object) => ({
+  Put: { TableName: TABLE, Item: { pk, sk, data }, ConditionExpression: 'attribute_not_exists(pk)' },
+});
+
+/** Creates the property and its onboarding (and the owner, when new) in one transaction. */
+export async function createProperty(req: NewPropertyRequest, by: string): Promise<{ propertyId: string } | 'owner_not_found'> {
+  const items: ReturnType<typeof put>[] = [];
+  let ownerId: string;
+  if ('id' in req.owner) {
+    if (!(await getOwner(req.owner.id))) return 'owner_not_found';
+    ownerId = req.owner.id;
+  } else {
+    const owner = newOwner(req.owner.create, randomUUID().slice(0, 8));
+    ownerId = owner.id;
+    items.push(put(OWNER, owner.id, owner));
+  }
+  const property = newProperty(req.property, randomUUID().slice(0, 8), ownerId);
+  items.push(put(PROPERTY, property.id, property), put(ONBOARDING, property.id, newOnboarding(property.id, req.express, by)));
+  await dynamo().send(new TransactWriteCommand({ TransactItems: items }));
+  return { propertyId: property.id };
+}
+
+/** Applies one operation to a property's onboarding. A concurrent edit fails the version check. */
+export async function updateOnboarding(propertyId: string, op: Op, by: string): Promise<Onboarding | null> {
+  const current = await getOnboarding(propertyId);
+  if (!current) return null;
+  const next = { ...applyOp(current, op, by, todayET()), version: current.version + 1 };
   await dynamo().send(
     new PutCommand({
       TableName: TABLE,
-      Item: { pk: PK, sk: p.id, data: p },
-      ...(expectedVersion === undefined
-        ? { ConditionExpression: 'attribute_not_exists(pk)' }
-        : {
-            ConditionExpression: '#d.version = :v', // "data" is a DynamoDB reserved word
-            ExpressionAttributeNames: { '#d': 'data' },
-            ExpressionAttributeValues: { ':v': expectedVersion },
-          }),
+      Item: { pk: ONBOARDING, sk: propertyId, data: next },
+      ConditionExpression: '#d.version = :v', // "data" is a DynamoDB reserved word
+      ExpressionAttributeNames: { '#d': 'data' },
+      ExpressionAttributeValues: { ':v': current.version },
     }),
   );
-}
-
-export async function createProperty(input: Parameters<typeof newProperty>[0], by: string): Promise<Property> {
-  const p = newProperty(input, randomUUID().slice(0, 8), by);
-  await put(p);
-  return p;
-}
-
-/** Applies one operation. A concurrent edit fails the version check (ConditionalCheckFailedException). */
-export async function updateProperty(id: string, op: Op, by: string): Promise<Property | null> {
-  const current = await getProperty(id);
-  if (!current) return null;
-  const next = { ...applyOp(current, op, by, todayET()), version: current.version + 1 };
-  await put(next, current.version);
   return next;
 }

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { PHASES, applyOp, clock, newProperty, nextStep, OpError, pausedDays, type Property } from '@/lib/admin/onboarding';
+import { PHASES, applyOp, clock, newOnboarding, nextStep, OpError, pausedDays, type Onboarding } from '@/lib/admin/onboarding';
+import { addressLine, bedBathLine, newOwner, newProperty } from '@/lib/admin/model';
+import { parseNewProperty } from '@/lib/admin/parse';
 import { messagesFor } from '@/lib/admin/onboardingMessages';
 
-const base = (): Property =>
-  newProperty({ address: '100 Main St', market: 'miami', ownerName: 'Ana Pérez', lang: 'es', founder: true, express: false }, 'p1', 'r@x.com', new Date('2026-01-01T00:00:00Z'));
+const base = (): Onboarding => newOnboarding('p1', false, 'r@x.com', new Date('2026-01-01T00:00:00Z'));
+const owner = newOwner({ firstName: 'Ana María', lastName: 'Pérez', lang: 'es', founder: true }, 'o1');
+const prop = newProperty({ address: '100 Main St', city: 'Miami', state: 'FL', zip: '33131', market: 'miami' }, 'p1', 'o1');
 
 describe('14-day clock', () => {
   it('waits until the slot opens', () => {
@@ -32,7 +35,6 @@ describe('14-day clock', () => {
     p = applyOp(p, { op: 'startPause', reason: 'Late intake', date: '2026-01-12' }, 'r', '2026-01-12');
     p = applyOp(p, { op: 'endPause', date: '2026-01-20' }, 'r', '2026-01-20');
     p = applyOp(p, { op: 'milestone', key: 'live', date: '2026-01-27' }, 'r', '2026-01-27');
-    expect(p.status).toBe('live');
     expect(clock(p, '2026-02-10')).toMatchObject({ day: 9, met: true, state: 'met' });
     expect(p.log.at(-1)?.text).toContain('Guarantee met');
     const late = applyOp(applyOp(base(), { op: 'milestone', key: 'slotOpened', date: '2026-01-01' }, 'r', '2026-01-01'), { op: 'milestone', key: 'live', date: '2026-01-20' }, 'r', '2026-01-20');
@@ -79,16 +81,15 @@ describe('nextStep', () => {
 describe('messagesFor', () => {
   it('fills known values in the owner language and leaves unknowns bracketed', () => {
     const p = applyOp(base(), { op: 'milestone', key: 'slotOpened', date: '2026-01-10' }, 'r', '2026-01-10');
-    const welcome = messagesFor(p, '2026-01-10').find((m) => m.key === 'welcome')!;
-    expect(welcome.body).toContain('Bienvenido, Ana.');
+    const welcome = messagesFor(p, owner, prop, '2026-01-10').find((m) => m.key === 'welcome')!;
+    expect(welcome.body).toContain('Bienvenido, Ana María.');
     expect(welcome.body).toContain('su cupo abre el 2026-01-10');
     expect(welcome.body).toContain('[horario A]');
-    expect(messagesFor(p, '2026-01-10').find((m) => m.key === 'reminder')!.body).toContain('2026-01-24');
+    expect(messagesFor(p, owner, prop, '2026-01-10').find((m) => m.key === 'reminder')!.body).toContain('2026-01-24');
   });
 });
 
 import { formatPhone, normalizePhone } from '@/lib/admin/phone';
-import { addressLine } from '@/lib/admin/onboarding';
 
 describe('phone', () => {
   it('formats US numbers as the user types', () => {
@@ -107,17 +108,27 @@ describe('phone', () => {
   });
 });
 
-describe('addressLine', () => {
-  it('joins the parts that exist', () => {
+describe('model helpers', () => {
+  it('builds the address and bed/bath lines from what exists', () => {
     expect(addressLine({ address: '1285 Windsor Lane', unit: '102', neighborhood: 'Brickell', city: 'Miami', state: 'FL', zip: '33131' })).toBe('1285 Windsor Lane, 102, Brickell, Miami, FL 33131');
-    expect(addressLine({ address: '1285 Windsor Lane' })).toBe('1285 Windsor Lane');
+    expect(bedBathLine({ bedrooms: 2, bathrooms: 2, halfBaths: 1 })).toBe('2 bd · 2 ba · 1 half ba');
+    expect(bedBathLine({})).toBe('');
   });
 });
 
-describe('owner first name', () => {
-  it('uses the first name field in messages, falling back to the first word of the full name', () => {
-    const p = { ...base(), ownerName: 'Ana María Pérez', ownerFirstName: 'Ana María' };
-    expect(messagesFor(p, '2026-01-10').find((m) => m.key === 'reminder')!.body).toContain('Hola Ana María,');
-    expect(messagesFor(base(), '2026-01-10').find((m) => m.key === 'reminder')!.body).toContain('Hola Ana,');
+describe('parseNewProperty', () => {
+  const property = { address: '1285 Windsor Lane', city: 'Miami', state: 'fl', zip: '33131', market: 'miami', bathrooms: 2, halfBaths: 1 };
+  const create = { firstName: 'Rafito', lastName: 'Perez', phone: '9541001122', lang: 'es', founder: true };
+  it('accepts a new owner or an existing one and normalizes', () => {
+    const a = parseNewProperty({ owner: { create }, property, express: true });
+    expect(a).toMatchObject({ ok: true, value: { express: true, owner: { create: { phone: '(954) 100-1122', founder: true } }, property: { state: 'FL', halfBaths: 1 } } });
+    expect(parseNewProperty({ owner: { id: 'o1' }, property })).toMatchObject({ ok: true, value: { owner: { id: 'o1' }, express: false } });
+  });
+  it('names the field that is wrong', () => {
+    expect(parseNewProperty({ owner: { create: { ...create, lastName: '' } }, property })).toEqual({ ok: false, error: 'owner_name' });
+    expect(parseNewProperty({ owner: { create: { ...create, phone: '954' } }, property })).toEqual({ ok: false, error: 'owner_phone' });
+    expect(parseNewProperty({ owner: { id: 'o1' }, property: { ...property, zip: '331' } })).toEqual({ ok: false, error: 'zip' });
+    expect(parseNewProperty({ owner: { id: 'o1' }, property: { ...property, city: '' } })).toEqual({ ok: false, error: 'city' });
+    expect(parseNewProperty(null)).toEqual({ ok: false, error: 'bad_request' });
   });
 });
