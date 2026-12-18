@@ -86,3 +86,38 @@ describe('messagesFor', () => {
     expect(messagesFor(p, '2026-01-10').find((m) => m.key === 'reminder')!.body).toContain('2026-01-24');
   });
 });
+
+import { formatPhone, normalizePhone } from '@/lib/admin/phone';
+import { addressLine } from '@/lib/admin/onboarding';
+
+describe('phone', () => {
+  it('formats US numbers as the user types', () => {
+    expect(formatPhone('9')).toBe('(9');
+    expect(formatPhone('954100')).toBe('(954) 100');
+    expect(formatPhone('9541001122')).toBe('(954) 100-1122');
+    expect(formatPhone('+1 954-100-1122')).toBe('(954) 100-1122');
+    expect(formatPhone('19541001122')).toBe('(954) 100-1122');
+    expect(formatPhone('')).toBe('');
+  });
+  it('keeps international numbers and validates', () => {
+    expect(formatPhone('+58 412 555 0100')).toBe('+584125550100');
+    expect(normalizePhone('9541001122')).toBe('(954) 100-1122');
+    expect(normalizePhone('+58 412 555 0100')).toBe('+584125550100');
+    expect(normalizePhone('954100')).toBeNull();
+  });
+});
+
+describe('addressLine', () => {
+  it('joins the parts that exist', () => {
+    expect(addressLine({ address: '1285 Windsor Lane', unit: '102', neighborhood: 'Brickell', city: 'Miami', state: 'FL', zip: '33131' })).toBe('1285 Windsor Lane, 102, Brickell, Miami, FL 33131');
+    expect(addressLine({ address: '1285 Windsor Lane' })).toBe('1285 Windsor Lane');
+  });
+});
+
+describe('owner first name', () => {
+  it('uses the first name field in messages, falling back to the first word of the full name', () => {
+    const p = { ...base(), ownerName: 'Ana María Pérez', ownerFirstName: 'Ana María' };
+    expect(messagesFor(p, '2026-01-10').find((m) => m.key === 'reminder')!.body).toContain('Hola Ana María,');
+    expect(messagesFor(base(), '2026-01-10').find((m) => m.key === 'reminder')!.body).toContain('Hola Ana,');
+  });
+});

@@ -33,10 +33,18 @@ export interface LogEntry {
 
 export interface Property {
   id: string;
-  address: string;
+  address: string; // street
   unit?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  neighborhood?: string; // e.g. Brickell
+  bedrooms?: number;
+  bathrooms?: number;
   market: Market;
-  ownerName: string;
+  ownerName: string; // full name
+  ownerFirstName?: string;
+  ownerLastName?: string;
   ownerEmail?: string;
   ownerPhone?: string;
   lang: Lang;
@@ -299,12 +307,26 @@ export function applyOp(p: Property, op: Op, by: string, today: string, now = ne
   return next;
 }
 
+/** One-line address for titles: "1285 Windsor Lane, 102, Brickell, Miami FL 33131". */
+export function addressLine(p: Pick<Property, 'address' | 'unit' | 'neighborhood' | 'city' | 'state' | 'zip'>): string {
+  const place = [p.city, [p.state, p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return [p.address, p.unit, p.neighborhood, place].filter(Boolean).join(', ');
+}
+
 export function newProperty(
   input: {
     address: string;
     unit?: string;
+    city?: string;
+    state?: string;
+    zip?: string;
+    neighborhood?: string;
+    bedrooms?: number;
+    bathrooms?: number;
     market: Market;
     ownerName: string;
+    ownerFirstName?: string;
+    ownerLastName?: string;
     ownerEmail?: string;
     ownerPhone?: string;
     lang: Lang;

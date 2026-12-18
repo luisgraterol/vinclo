@@ -58,6 +58,7 @@ export default function PropertyView({ initial, today }: { initial: Property; to
   }
 
   const title = p.unit ? `${p.address}, ${p.unit}` : p.address;
+  const place = [p.neighborhood, p.city, p.zip].filter(Boolean).join(' · ');
   return (
     <>
       <div className={styles.top}>

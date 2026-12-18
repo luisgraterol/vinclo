@@ -32,7 +32,7 @@ export default function PropertiesView({ properties, today }: { properties: Prop
                       <tr key={p.id}>
                         <td>
                           <a className={styles.rowlink} href={`/admin/properties/${p.id}`}>{p.address}{p.unit ? `, ${p.unit}` : ''}</a>
-                          <div className={styles.sub}>{p.ownerName} · {p.market === 'miami' ? 'Miami' : 'Nashville'}{p.founder ? ' · Founder' : ''}</div>
+                          <div className={styles.sub}>{[p.neighborhood, p.city ?? (p.market === 'miami' ? 'Miami' : 'Nashville')].filter(Boolean).join(', ')} · {p.ownerName}{p.founder ? ' · Founder' : ''}</div>
                         </td>
                         <td>
                           <span className={`${styles.pill} ${styles[pill.cls]}`}><i />{pill.label}</span>

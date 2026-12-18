@@ -1,4 +1,4 @@
-import { clock, type Lang, type Property } from './onboarding';
+import { addressLine, clock, type Lang, type Property } from './onboarding';
 
 // Owner-facing onboarding messages (Onboarding Playbook scripts). Known values are filled in;
 // anything we cannot know yet stays as [bracketed] text for Rafael to complete before sending.
@@ -96,11 +96,11 @@ export interface RenderedMessage extends Omit<Message, 'subject' | 'body'> {
 
 /** Messages for a property, in the owner's language, with the known values filled in. */
 export function messagesFor(p: Property, today: string): RenderedMessage[] {
-  const first = p.ownerName.trim().split(/\s+/)[0] || '[name]';
+  const first = p.ownerFirstName || p.ownerName.trim().split(/\s+/)[0] || '[name]';
   const c = clock(p, today);
   const vars: Record<string, string> = {
     name: first,
-    property: p.unit ? `${p.address}, ${p.unit}` : p.address,
+    property: addressLine(p),
     slotDate: fmt(p.milestones.slotOpened),
     launchDate: fmt(c.deadline),
   };
