@@ -48,7 +48,7 @@ function Copy({ text, label }: { text: string; label: string }) {
   );
 }
 
-export default function PropertyView({ initial, property, owner, today, demo, entries, events, due, tab, report }: { initial: Onboarding; property: Property; owner: Owner; today: string; demo?: boolean; entries: Entry[]; events: TimelineEvent[]; due: DueReport[]; tab: PropertyTab; report?: React.ReactNode }) {
+export default function PropertyView({ initial, property, owner, today, demo, entries, events, due, tab, report, from }: { initial: Onboarding; property: Property; owner: Owner; today: string; demo?: boolean; entries: Entry[]; events: TimelineEvent[]; due: DueReport[]; tab: PropertyTab; report?: React.ReactNode; from?: boolean }) {
   const [p, setP] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -100,10 +100,10 @@ export default function PropertyView({ initial, property, owner, today, demo, en
   return (
     <>
       <div className={styles.top}>
-        <h1><a href="/admin/properties">Properties</a> / <span>{title}</span></h1>
+        <h1>{from ? <><a href="/admin/owners">Owners</a> / <a href={`/admin/owners/${owner.id}`}>{owner.name}</a></> : <a href="/admin/properties">Properties</a>} / <span>{title}</span></h1>
         <span className={`${styles.pill} ${styles[pill.cls]}`}><i />{pill.label}</span>
       </div>
-      <PropertyTabs id={property.id} tab={tab} due={due} />
+      <PropertyTabs id={property.id} tab={tab} due={due} from={from} />
       {tab !== 'overview' ? <div className={styles.body}>{report}</div> : (
       <div className={styles.body}>
         <div className={styles.tiles}>
@@ -121,7 +121,7 @@ export default function PropertyView({ initial, property, owner, today, demo, en
           </div>
           <div className={`${styles.pad} ${styles.ownerCard}`}>
             <div className={styles.sub}>Owner</div>
-            <div>{owner.name} {owner.founder ? <span className={styles.chip}>Founding member</span> : null}</div>
+            <div><a className={styles.link} style={{ fontSize: "inherit", fontWeight: 500 }} href={`/admin/owners/${owner.id}`}>{owner.name}</a> {owner.founder ? <span className={styles.chip}>Founding member</span> : null}</div>
             <div className={styles.contact}>
               {phone ? <><a href={`tel:+${phone}`}>{owner.phone}</a><a href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer">WhatsApp</a></> : owner.phone ? <span>{owner.phone}</span> : null}
               {owner.email ? <a href={`mailto:${owner.email}`}>{owner.email}</a> : null}

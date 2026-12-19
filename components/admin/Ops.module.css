@@ -295,3 +295,6 @@ div.rgmain, span.rgmain { display: block; }
 .dueCard > .chip { flex: none; white-space: nowrap; }
 .stageHead { justify-content: flex-start; }
 .table td.num { white-space: nowrap; }
+
+.ownerFilters { grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(130px, 1fr)) auto; }
+@media (max-width: 760px) { .ownerFilters { grid-template-columns: 1fr 1fr; } }

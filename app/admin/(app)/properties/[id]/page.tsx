@@ -16,7 +16,7 @@ import { dueReports, timelineEvents } from '@/lib/admin/timeline';
 export const dynamic = 'force-dynamic';
 const SHOWN = 12;
 
-export default async function PropertyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; week?: string; month?: string }> }) {
+export default async function PropertyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string; tab?: string; week?: string; month?: string }> }) {
   const { id } = await params;
   const q = await searchParams;
   let today = todayET();
@@ -79,5 +79,5 @@ export default async function PropertyPage({ params, searchParams }: { params: P
     );
   }
 
-  return <PropertyView initial={onboarding} property={property} owner={owner} today={today} demo={demo} entries={entries} events={events} due={due} tab={tab} report={report} />;
+  return <PropertyView initial={onboarding} property={property} owner={owner} today={today} demo={demo} entries={entries} events={events} due={due} tab={tab} report={report} from={!!q.from} />;
 }
