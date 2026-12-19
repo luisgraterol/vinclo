@@ -91,15 +91,18 @@ export default function FridayEditor({ property, owner, entries, file: saved, we
               <div key={tb.key} className={styles.panel} style={{ marginTop: 12 }}><div className={styles.pad}>
                 <b>{tb.title}</b> <span className={styles.muted}>{tb.rows} rows fit on the page</span>
                 {Array.from({ length: tb.rows }, (_, r) => (
-                  <div key={r} style={{ display: 'grid', gridTemplateColumns: `repeat(${tb.cols.length}, minmax(0, 1fr))`, gap: 6, marginTop: 6 }}>
+                  <div key={r} className={styles.gridRow}>
                     {tb.cols.map((c, ci) => {
                       const v = data.tables[tb.key][r]?.[ci] ?? '';
-                      const common = { 'aria-label': `${tb.title} row ${r + 1} ${c.label}`, className: styles.input, value: v, placeholder: r === 0 ? c.label : '' };
-                      if (c.kind === 'choice') return <select key={c.key} {...common} onChange={(e) => setCell(tb.key, r, ci, e.target.value)}><option value="">{r === 0 ? c.label : ''}</option>{c.choices!.map((o) => <option key={o}>{o}</option>)}</select>;
-                      if (c.kind === 'date') return <input key={c.key} {...common} type="date" onChange={(e) => setCell(tb.key, r, ci, e.target.value)} />;
-                      if (c.kind === 'stars') return <select key={c.key} {...common} onChange={(e) => setCell(tb.key, r, ci, e.target.value)}><option value="">{r === 0 ? c.label : ''}</option>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select>;
-                      if (c.kind === 'int' || c.kind === 'money') return <input key={c.key} {...common} type="number" min="0" step={c.kind === 'money' ? '0.01' : '1'} onChange={(e) => setCell(tb.key, r, ci, e.target.value)} />;
-                      return <input key={c.key} {...common} maxLength={c.max} onChange={(e) => setCell(tb.key, r, ci, e.target.value)} />;
+                      const common = { 'aria-label': `${tb.title} row ${r + 1} ${c.label}`, className: styles.input, value: v };
+                      const on = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setCell(tb.key, r, ci, e.target.value);
+                      let field: React.ReactNode;
+                      if (c.kind === 'choice') field = <select {...common} onChange={on}><option value=""></option>{c.choices!.map((o) => <option key={o}>{o}</option>)}</select>;
+                      else if (c.kind === 'date') field = <input {...common} type="date" onChange={on} />;
+                      else if (c.kind === 'stars') field = <select {...common} onChange={on}><option value=""></option>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select>;
+                      else if (c.kind === 'int' || c.kind === 'money') field = <input {...common} type="number" min="0" step={c.kind === 'money' ? '0.01' : '1'} onChange={on} />;
+                      else field = <input {...common} maxLength={c.max} onChange={on} />;
+                      return <label key={c.key} className={styles.cell}>{c.label}{field}</label>;
                     })}
                   </div>
                 ))}
