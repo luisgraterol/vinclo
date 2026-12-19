@@ -2,8 +2,8 @@
 // today so the clocks always look alive. The pages read these instead of DynamoDB while the demo cookie is on,
 // and actions run in the browser only (applyOp is pure), so nothing here can reach real data or real reports.
 import { newEntry, type Entry } from './entries';
-import { emptyFriday, newFriday, weekStartOf, applyFridayStatus, type FridayFile } from './friday';
-import { applyMonthlyStatus, emptyMonthly, newMonthly, type MonthlyFile } from './monthly';
+import { emptyFriday, newFriday, weekStartOf, weekEndOf, applyFridayStatus, type FridayFile } from './friday';
+import { applyMonthlyStatus, emptyMonthly, newMonthly, reportMonth, shiftMonth, type MonthlyFile } from './monthly';
 import { routinesFor } from './routines';
 import type { Owner, Property } from './model';
 import { MILESTONES, PHASES, fromDay, toDay, type MilestoneKey, type Onboarding } from './onboarding';
@@ -135,4 +135,20 @@ export function demoMonthlies(month: string): MonthlyFile[] {
   const ready = applyMonthlyStatus(newMonthly('demo-6', month, 'en', full, 'demo'), 'ready');
   const draft = newMonthly('demo-7', month, 'es', { ...emptyMonthly(month), summary: 'Mes tranquilo, con un reclamo por daño de huésped en curso.', availableNights: '30' }, 'demo');
   return [ready, draft];
+}
+
+/** Demo reports for the property pages: the last Friday Files and last month's report, with the older ones already sent. */
+export function demoReports(today: string): { fridays: FridayFile[]; monthlies: MonthlyFile[] } {
+  const last = weekEndOf(today);
+  const fridays: FridayFile[] = [];
+  for (const back of [1, 2, 3]) {
+    const we = fromDay(toDay(last) - 7 * back);
+    const sent = applyFridayStatus(applyFridayStatus(demoFridays(we)[0], 'ready', new Date(`${fromDay(toDay(we) + 1)}T15:00:00Z`)), 'sent', new Date(`${fromDay(toDay(we) + 1)}T16:00:00Z`));
+    fridays.push(sent);
+  }
+  fridays.push(...demoFridays(last));
+  const month = reportMonth(today);
+  const older = shiftMonth(month, -1);
+  const sentMonth = applyMonthlyStatus(demoMonthlies(older)[0], 'sent', new Date(`${month}-04T16:00:00Z`));
+  return { fridays, monthlies: [sentMonth, ...demoMonthlies(month)] };
 }

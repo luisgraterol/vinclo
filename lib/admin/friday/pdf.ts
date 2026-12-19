@@ -3,6 +3,7 @@
 // All coordinates are in PDF points (letter, origin bottom-left) measured from the template itself.
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { printable } from '../pdfText';
 import { dayLabel, tiles, TABLE, type FridayData, type FridayTableKey } from '../friday';
 import { DM_SANS_MEDIUM, DM_SANS_REGULAR, DM_SANS_SEMIBOLD, TEMPLATE_PDF } from './assets';
 
@@ -23,6 +24,7 @@ interface Fonts { regular: PDFFont; medium: PDFFont; semi: PDFFont }
 
 /** Shrinks a line to fit its width, then cuts it with an ellipsis. */
 function fit(font: PDFFont, text: string, size: number, width: number, min: number): { text: string; size: number } {
+  text = printable(font, text);
   let s = size;
   while (s > min && font.widthOfTextAtSize(text, s) > width) s -= 0.2;
   if (font.widthOfTextAtSize(text, s) <= width) return { text, size: s };
@@ -33,7 +35,7 @@ function fit(font: PDFFont, text: string, size: number, width: number, min: numb
 
 /** Breaks text into at most `lines` lines of the given width; the last one gets the ellipsis. */
 function wrap(font: PDFFont, text: string, size: number, width: number, lines: number): string[] {
-  const words = text.split(' ').filter(Boolean);
+  const words = printable(font, text).split(' ').filter(Boolean);
   const out: string[] = [];
   let line = '';
   for (let i = 0; i < words.length; i++) {
@@ -52,6 +54,7 @@ function wrap(font: PDFFont, text: string, size: number, width: number, lines: n
 type Align = 'left' | 'center' | 'right';
 
 function put(page: PDFPage, font: PDFFont, text: string, x: number, y: number, o: { size?: number; w?: number; min?: number; color?: ReturnType<typeof rgb>; align?: Align } = {}) {
+  text = printable(font, text);
   if (!text) return;
   const size = o.size ?? 7.8;
   const f = o.w ? fit(font, text, size, o.w, o.min ?? size - 1.2) : { text, size };

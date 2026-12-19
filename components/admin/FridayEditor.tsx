@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import type { Entry } from '@/lib/admin/entries';
 import { emptyFriday, fileNo, fileNumber, ownerShort, prefill, propertyShort, TABLES, tiles, weekLabel, type FridayData, type FridayFile, type FridayTableKey } from '@/lib/admin/friday';
 import { previewPdf, saveDraft, setStatus } from '@/lib/admin/fridayClient';
@@ -22,7 +23,10 @@ export default function FridayEditor({ property, owner, entries, file: saved, we
   const [error, setError] = useState('');
   const [url, setUrl] = useState('');
   const [rendering, setRendering] = useState(false);
+  const [view, setView] = useState<'edit' | 'preview'>('edit');
+  const router = useRouter();
   const urlRef = useRef('');
+  const builtRef = useRef('');
   const locked = file?.status === 'sent';
 
   const set = (patch: Partial<FridayData>) => { setData((d) => ({ ...d, ...patch })); setDirty(true); };
@@ -34,7 +38,9 @@ export default function FridayEditor({ property, owner, entries, file: saved, we
   };
   const lines = (arr: string[], n: number) => Array.from({ length: n }, (_, i) => arr[i] ?? '');
 
+  const signature = JSON.stringify(data);
   async function refresh() {
+    builtRef.current = signature;
     setRendering(true);
     setError('');
     try {
@@ -45,12 +51,13 @@ export default function FridayEditor({ property, owner, entries, file: saved, we
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not build the PDF.'); }
     setRendering(false);
   }
-  useEffect(() => { void refresh(); return () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
+  const show = (v: 'edit' | 'preview') => { setView(v); if (v === 'preview' && (builtRef.current !== signature || !url)) void refresh(); };
 
   async function run(job: () => Promise<FridayFile>) {
     setBusy(true);
     setError('');
-    try { setFile(await job()); setDirty(false); } catch (e) { setError(e instanceof Error ? e.message : 'Could not save.'); }
+    try { setFile(await job()); setDirty(false); if (!demo) router.refresh(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not save.'); }
     setBusy(false);
   }
   const save = () => run(() => saveDraft(demo, property.id, weekEnd, data, file));
@@ -63,18 +70,33 @@ export default function FridayEditor({ property, owner, entries, file: saved, we
   const name = `Friday-File-${property.address.replace(/[^A-Za-z0-9]+/g, '-')}-${weekEnd}.pdf`;
 
   return (
-    <>
-      <div className={styles.top}>
-        <h1>{propertyShort(property)} <span className={styles.muted} style={{ fontWeight: 400 }}>{ownerShort(owner)} · File {fileNo(live ? fileNumber(live, weekEnd) : 1)} · {weekLabel(weekEnd)}</span></h1>
+    <div className={styles.report}>
+      <div className={styles.reportBar}>
+        <div className={styles.seg} role="tablist" aria-label="View">
+          <button type="button" role="tab" aria-selected={view === 'edit'} className={view === 'edit' ? styles.segOn : ''} onClick={() => show('edit')}>Edit</button>
+          <button type="button" role="tab" aria-selected={view === 'preview'} className={view === 'preview' ? styles.segOn : ''} onClick={() => show('preview')}>PDF preview</button>
+        </div>
+        <span className={file?.status === 'sent' ? `${styles.chip} ${styles.ok}` : styles.chip}>{file ? STATUS[file.status] : 'Not saved yet'}{dirty && file ? ' · unsaved changes' : ''}</span>
         <div className={styles.actions}>
-          <span className={styles.chip}>{file ? STATUS[file.status] : 'Not saved yet'}</span>
-          <a className={styles.btn} href={`/admin/friday?week=${weekEnd}`}>All files</a>
+          {!locked ? <button type="button" className={styles.btn} onClick={save} disabled={busy || (!dirty && !!file)}>{demo ? 'Save (demo: not stored)' : 'Save draft'}</button> : null}
+          {file?.status === 'ready' || file?.status === 'sent' ? null : <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={() => move('ready')} disabled={busy}>Mark ready</button>}
+          {file?.status === 'ready' ? <>
+            <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={() => move('sent')} disabled={busy}>Mark sent</button>
+            <button type="button" className={styles.btn} onClick={() => move('draft')} disabled={busy}>Back to draft</button></> : null}
+          {url ? <a className={styles.btn} href={url} download={name}>Download PDF</a> : null}
         </div>
       </div>
-      <div className={styles.body}>
-        {error ? <div className={styles.err} role="alert">{error}</div> : null}
-        {locked ? <div className={styles.muted}>This file was sent, so it is final.</div> : null}
-        <div className={styles.two}>
+      {error ? <div className={styles.err} role="alert">{error}</div> : null}
+      {locked ? <div className={styles.muted}>This one was sent, so it is final.</div> : null}
+      {view === 'preview' ? (
+        <div className={styles.previewBox}>
+          {rendering && !url ? <div className={styles.empty}>Building the PDF…</div> : url ? <iframe title="PDF preview" src={`${url}#toolbar=0&navpanes=0&view=FitH`} className={styles.previewFrame} /> : null}
+          <div className={styles.actions}>
+            <button type="button" className={styles.btn} onClick={refresh} disabled={rendering}>{rendering ? 'Building…' : 'Rebuild'}</button>
+            {url ? <a className={styles.btn} href={url} target="_blank" rel="noopener noreferrer">Open full size</a> : null}
+          </div>
+        </div>
+      ) : (
           <fieldset disabled={locked || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className={styles.panel}><div className={styles.pad}>
               <div className={styles.field}><label htmlFor="ff-sum">This week in one line</label>
@@ -91,15 +113,18 @@ export default function FridayEditor({ property, owner, entries, file: saved, we
               <div key={tb.key} className={styles.panel} style={{ marginTop: 12 }}><div className={styles.pad}>
                 <b>{tb.title}</b> <span className={styles.muted}>{tb.rows} rows fit on the page</span>
                 {Array.from({ length: tb.rows }, (_, r) => (
-                  <div key={r} style={{ display: 'grid', gridTemplateColumns: `repeat(${tb.cols.length}, minmax(0, 1fr))`, gap: 6, marginTop: 6 }}>
+                  <div key={r} className={styles.gridRow}>
                     {tb.cols.map((c, ci) => {
                       const v = data.tables[tb.key][r]?.[ci] ?? '';
-                      const common = { 'aria-label': `${tb.title} row ${r + 1} ${c.label}`, className: styles.input, value: v, placeholder: r === 0 ? c.label : '' };
-                      if (c.kind === 'choice') return <select key={c.key} {...common} onChange={(e) => setCell(tb.key, r, ci, e.target.value)}><option value="">{r === 0 ? c.label : ''}</option>{c.choices!.map((o) => <option key={o}>{o}</option>)}</select>;
-                      if (c.kind === 'date') return <input key={c.key} {...common} type="date" onChange={(e) => setCell(tb.key, r, ci, e.target.value)} />;
-                      if (c.kind === 'stars') return <select key={c.key} {...common} onChange={(e) => setCell(tb.key, r, ci, e.target.value)}><option value="">{r === 0 ? c.label : ''}</option>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select>;
-                      if (c.kind === 'int' || c.kind === 'money') return <input key={c.key} {...common} type="number" min="0" step={c.kind === 'money' ? '0.01' : '1'} onChange={(e) => setCell(tb.key, r, ci, e.target.value)} />;
-                      return <input key={c.key} {...common} maxLength={c.max} onChange={(e) => setCell(tb.key, r, ci, e.target.value)} />;
+                      const common = { 'aria-label': `${tb.title} row ${r + 1} ${c.label}`, className: styles.input, value: v };
+                      const on = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setCell(tb.key, r, ci, e.target.value);
+                      let field: React.ReactNode;
+                      if (c.kind === 'choice') field = <select {...common} onChange={on}><option value=""></option>{c.choices!.map((o) => <option key={o}>{o}</option>)}</select>;
+                      else if (c.kind === 'date') field = <input {...common} type="date" onChange={on} />;
+                      else if (c.kind === 'stars') field = <select {...common} onChange={on}><option value=""></option>{[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}</select>;
+                      else if (c.kind === 'int' || c.kind === 'money') field = <input {...common} type="number" min="0" step={c.kind === 'money' ? '0.01' : '1'} onChange={on} />;
+                      else field = <input {...common} maxLength={c.max} onChange={on} />;
+                      return <label key={c.key} className={styles.cell}>{c.label}{field}</label>;
                     })}
                   </div>
                 ))}
@@ -133,20 +158,7 @@ export default function FridayEditor({ property, owner, entries, file: saved, we
             </div></div>
           </fieldset>
 
-          <div style={{ position: 'sticky', top: 12, alignSelf: 'start' }}>
-            <div className={styles.actions} style={{ flexWrap: 'wrap', marginBottom: 8 }}>
-              <button type="button" className={styles.btn} onClick={refresh} disabled={rendering}>{rendering ? 'Building…' : 'Refresh preview'}</button>
-              {!locked ? <button type="button" className={styles.btn} onClick={save} disabled={busy || (!dirty && !!file)}>{demo ? 'Save (demo: not stored)' : 'Save draft'}</button> : null}
-              {file?.status === 'ready' || file?.status === 'sent' ? null : <button type="button" className={styles.btn} onClick={() => move('ready')} disabled={busy}>Mark ready</button>}
-              {file?.status === 'ready' ? <>
-                <button type="button" className={styles.btn} onClick={() => move('sent')} disabled={busy}>Mark sent</button>
-                <button type="button" className={styles.btn} onClick={() => move('draft')} disabled={busy}>Back to draft</button></> : null}
-              {url ? <a className={styles.btn} href={url} download={name}>Download PDF</a> : null}
-            </div>
-            {url ? <iframe title="Friday File preview" src={url} style={{ width: '100%', height: 'min(80vh, 900px)', border: '1px solid var(--line, #ccc)', borderRadius: 8, background: '#fff' }} /> : <div className={styles.empty}>Building the PDF…</div>}
-          </div>
-        </div>
-      </div>
-    </>
+      )}
+    </div>
   );
 }

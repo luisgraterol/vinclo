@@ -7,6 +7,8 @@ import { MILESTONES, PHASES, OpError, applyOp, clock, nextStep, progress, type O
 import { phoneDigits } from '@/lib/admin/phone';
 import type { Entry } from '@/lib/admin/entries';
 import ActivityPanel from './ActivityPanel';
+import PropertyTabs, { type PropertyTab } from './PropertyTabs';
+import type { DueReport, TimelineEvent } from '@/lib/admin/timeline';
 import { messagesFor } from '@/lib/admin/onboardingMessages';
 import { clockPill } from './propertyUi';
 import styles from './Ops.module.css';
@@ -46,7 +48,7 @@ function Copy({ text, label }: { text: string; label: string }) {
   );
 }
 
-export default function PropertyView({ initial, property, owner, today, demo, entries }: { initial: Onboarding; property: Property; owner: Owner; today: string; demo?: boolean; entries: Entry[] }) {
+export default function PropertyView({ initial, property, owner, today, demo, entries, events, due, tab, report }: { initial: Onboarding; property: Property; owner: Owner; today: string; demo?: boolean; entries: Entry[]; events: TimelineEvent[]; due: DueReport[]; tab: PropertyTab; report?: React.ReactNode }) {
   const [p, setP] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -101,6 +103,8 @@ export default function PropertyView({ initial, property, owner, today, demo, en
         <h1><a href="/admin/properties">Properties</a> / <span>{title}</span></h1>
         <span className={`${styles.pill} ${styles[pill.cls]}`}><i />{pill.label}</span>
       </div>
+      <PropertyTabs id={property.id} tab={tab} due={due} />
+      {tab !== 'overview' ? <div className={styles.body}>{report}</div> : (
       <div className={styles.body}>
         <div className={styles.tiles}>
           <div className={styles.tile}><span>Day</span><b className={styles[pill.cls === 'mute' ? 'muted' : pill.cls]}>{c.started ? `${c.day} of 14` : '—'}</b><small>{c.started ? (c.finished ? 'at go-live' : 'minus paused days') : 'Set Day 0 to start'}</small></div>
@@ -137,7 +141,23 @@ export default function PropertyView({ initial, property, owner, today, demo, en
           </div>
         </div>
 
-        <ActivityPanel property={property} initial={entries} today={today} demo={!!demo} />
+        {due.length ? (
+          <div className={styles.panel}>
+            <header>Reports waiting</header>
+            <div className={styles.dueCards}>
+              {due.map((d) => (
+                <div key={d.tab} className={styles.dueCard}>
+                  <b>{d.title}</b>
+                  <span className={styles.sub}>{d.label}</span>
+                  <span className={d.status === 'none' ? `${styles.chip} ${styles.chipWarn}` : styles.chip}>{d.status === 'none' ? 'Not started' : d.status === 'draft' ? 'Draft' : 'Ready to send'}</span>
+                  <a className={`${styles.btn} ${styles.primary}`} href={`/admin/properties/${property.id}?tab=${d.tab}&${d.tab === 'friday' ? 'week' : 'month'}=${d.period}`}>{d.status === 'none' ? 'Start' : 'Open'}</a>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <ActivityPanel property={property} initial={entries} events={events} today={today} demo={!!demo} />
 
         <div className={styles.panel}>
           <header>Milestones <span className={styles.muted} style={{ fontWeight: 400 }}>Pick the real date if it was not today</span></header>
@@ -256,6 +276,7 @@ export default function PropertyView({ initial, property, owner, today, demo, en
           </div>
         ) : null}
       </div>
+      )}
     </>
   );
 }

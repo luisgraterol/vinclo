@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { shortDate } from '@/lib/admin/format';
 import type { Property } from '@/lib/admin/model';
+import { reportHref } from '@/lib/admin/timeline';
 import { groupRoutines, type RoutineGroup, type RoutineItem } from '@/lib/admin/routines';
 import styles from './Ops.module.css';
 
@@ -49,6 +50,7 @@ function Group({ g, address, onToggle }: { g: RoutineGroup; address: Map<string,
             {g.rows.map((i) => (
               <li key={i.id} className={i.done ? styles.rdone : undefined}>
                 <span className={styles.grow}>{i.propertyId ? address.get(i.propertyId) : 'All properties'}</span>
+                {reportHref(i) ? <a className={styles.btn} href={reportHref(i)}>Open</a> : null}
                 <button type="button" className={styles.btn} onClick={() => onToggle([i], !i.done)}>{i.done ? 'Undo' : 'Done'}</button>
               </li>
             ))}

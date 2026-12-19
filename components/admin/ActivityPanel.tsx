@@ -6,6 +6,7 @@ import { changeEntry } from '@/lib/admin/entryClient';
 import type { Property } from '@/lib/admin/model';
 import { uploadReceipt } from '@/lib/admin/receiptClient';
 import { receiptUrl } from '@/lib/admin/receiptFile';
+import { groupTimeline, type TimelineEvent } from '@/lib/admin/timeline';
 import QuickLog from './QuickLog';
 import styles from './Ops.module.css';
 
@@ -14,11 +15,12 @@ const short = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(
 const label = (t: Entry['type']) => ENTRY_TYPES.find((x) => x.key === t)!.label;
 
 /** The property's day-to-day log with a quick-add form. */
-export default function ActivityPanel({ property, initial, today, demo }: { property: Property; initial: Entry[]; today: string; demo: boolean }) {
+export default function ActivityPanel({ property, initial, events, today, demo }: { property: Property; initial: Entry[]; events: TimelineEvent[]; today: string; demo: boolean }) {
   const [entries, setEntries] = useState(initial);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   const now = new Date();
+  const groups = groupTimeline(entries, events);
 
   async function attach(e: Entry, file: File | undefined) {
     if (!file) return;
@@ -40,14 +42,24 @@ export default function ActivityPanel({ property, initial, today, demo }: { prop
 
   return (
     <div className={styles.panel}>
-      <header>Activity <button type="button" className={styles.btn} onClick={() => setAdding((v) => !v)}>{adding ? 'Close' : 'Log something'}</button></header>
+      <header>Timeline <button type="button" className={styles.btn} onClick={() => setAdding((v) => !v)}>{adding ? 'Close' : 'Log something'}</button></header>
       {adding ? <QuickLog options={[]} propertyId={property.id} today={today} demo={demo} onAdded={(e) => setEntries((l) => [e, ...l])} /> : null}
       {error ? <div className={`${styles.pad} ${styles.err}`} role="alert">{error}</div> : null}
-      {entries.length === 0 ? <div className={styles.pad}><span className={styles.sub}>Nothing logged yet. Turnovers, repairs, owner requests, expenses and incidents go here.</span></div> : (
-        <ul className={styles.list}>
-          {entries.map((e) => {
-            const left = claimHoursLeft(e, now);
-            return (
+      {entries.length === 0 && events.length === 0 ? <div className={styles.pad}><span className={styles.sub}>Nothing logged yet. Turnovers, repairs, owner requests, expenses and incidents go here.</span></div> : (
+        <ul className={styles.tl}>
+          {groups.map((g) => (
+            <li key={g.month}>
+              <div className={styles.tlMonth}>{g.label}</div>
+              <ul className={styles.list}>
+                {g.rows.map((row) => {
+                  if (row.event) {
+                    const ev = row.event;
+                    const inner = (<><i className={styles.tlDot} aria-hidden="true" /><span className={styles.grow}><b className={styles.name}>{ev.title}</b>{ev.detail ? <span className={styles.sub}> {ev.detail}</span> : null}</span><span className={styles.when}>{short(ev.date)}</span></>);
+                    return ev.tab ? <li key={row.key} className={styles.tlReport}><a className={styles.tlEvent} href={`/admin/properties/${property.id}?tab=${ev.tab}&${ev.tab === 'friday' ? 'week' : 'month'}=${ev.period}`}>{inner}</a></li> : <li key={row.key}><div className={styles.tlEvent}>{inner}</div></li>;
+                  }
+                  const e = row.entry!;
+                  const left = claimHoursLeft(e, now);
+                  return (
               <li key={e.id} className={styles.entry}>
                 <span className={styles.grow}>
                   <span className={styles.entryHead}><i className={`${styles.chip} ${e.status === 'open' ? styles.chipOpen : ''}`}>{label(e.type)}</i>
@@ -66,8 +78,11 @@ export default function ActivityPanel({ property, initial, today, demo }: { prop
                   {ENTRY_TYPES.find((t) => t.key === e.type)!.open ? <button type="button" className={styles.btn} onClick={() => act(e, e.status === 'open' ? 'resolve' : 'reopen')}>{e.status === 'open' ? 'Mark done' : 'Reopen'}</button> : null}
                 </span>
               </li>
-            );
-          })}
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
         </ul>
       )}
     </div>
