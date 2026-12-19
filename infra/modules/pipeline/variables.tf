@@ -3,15 +3,22 @@ variable "name" {
   type        = string
 }
 
-variable "cron" {
-  description = "Cuándo arranca el pipeline: cron de EventBridge Scheduler, sin el envoltorio cron(...)."
-  type        = string
+variable "interval_days" {
+  description = "Cada cuántos días arranca el pipeline, contados desde start_date."
+  type        = number
+
+  validation {
+    condition     = var.interval_days >= 2 && floor(var.interval_days) == var.interval_days
+    error_message = "interval_days debe ser un entero de 2 o más."
+  }
 }
 
-variable "timezone" {
-  description = "Zona horaria del cron."
+variable "start_date" {
+  description = <<-EOT
+    Primera corrida, en UTC (RFC 3339). Las siguientes se cuentan desde aquí. AWS no acepta una fecha
+    pasada: al modificar el schedule, poner la próxima corrida.
+  EOT
   type        = string
-  default     = "America/Chicago"
 }
 
 variable "stages" {

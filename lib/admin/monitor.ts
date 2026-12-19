@@ -10,7 +10,7 @@ import {
 import { DOWNSTREAM_BUCKET, REGION, TABLE_NAME, dynamo, pipelineArn, s3, stepFunctions } from './aws';
 import { CALLSHEET_STATS_KEY, parseCallSheet } from './callsheet';
 import { isAlertOf, isFailed, stageOrder, stagesFromHistory, withAcks, type HistoryEvent } from './runs';
-import { nextWeeklyRun } from './time';
+import { nextPipelineRun } from './time';
 import type { AlertItem, CallSheet, Run, RunStatus, Snapshot } from './types';
 
 const PARTITION = 'ALERT';
@@ -217,7 +217,7 @@ export async function getSnapshot(): Promise<Snapshot> {
         ? withAcks(runs.value, acks.status === 'fulfilled' ? acks.value : new Map(), alertItems)
         : [],
     callSheet: callSheet.status === 'fulfilled' ? callSheet.value : null,
-    nextRunAt: nextWeeklyRun(now).toISOString(),
+    nextRunAt: nextPipelineRun(now).toISOString(),
     errors: {
       ...(alerts.status === 'rejected' && { alerts: 'Could not load alerts.' }),
       ...(runs.status === 'rejected' && { runs: 'Could not load pipeline runs.' }),

@@ -27,7 +27,7 @@ variable "athena_results_prefix" {
 }
 
 variable "crawler_schedule" {
-  description = "Glue cron (UTC) for the crawler; runs after normalize."
+  description = "Glue cron (UTC) for the crawler; daily, because the pipeline's every-3-days rhythm has no cron form."
   type        = string
-  default     = "cron(0 17 ? * MON *)"
+  default     = "cron(0 17 * * ? *)"
 }

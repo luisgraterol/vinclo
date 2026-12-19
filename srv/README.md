@@ -99,7 +99,7 @@ poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --create
 1. Crear `src/tasks/web_extractor/jobs/<nombre>.py` con una clase decorada con `@register`
    que implemente `extract(ctx) -> Iterator[Item]`.
 2. Importarlo en `jobs/__init__.py`.
-3. Agregarlo como paso del pipeline semanal en `infra/live/prod/us-east-1/tasks/terragrunt.hcl`
+3. Agregarlo como paso del pipeline en `infra/live/prod/us-east-1/tasks/terragrunt.hcl`
    (ver `infra/README.md`).
 
 ## Docker

@@ -3,8 +3,8 @@
 Monorepo for **Vinclo Real Estate**, a short-term rental property management company. It holds three pieces:
 
 - **Website** (Next.js, repo root): the public site for **Vinclo Management** (owner-facing STR management and co-hosting), and the `/earnings-gap` request form. Deployed on Vercel.
-- **Backend tasks** ([`srv/`](srv/README.md)): Python tasks on ECS Fargate that extract public data, normalize it, build the weekly lead list and sync it to HubSpot.
-- **Infrastructure** ([`infra/`](infra/README.md)): AWS resources in Terraform + Terragrunt (VPC, S3, ECR, ECS, the weekly Step Functions pipeline, the Earnings Gap intake).
+- **Backend tasks** ([`srv/`](srv/README.md)): Python tasks on ECS Fargate that extract public data, normalize it, build the lead list and sync it to HubSpot.
+- **Infrastructure** ([`infra/`](infra/README.md)): AWS resources in Terraform + Terragrunt (VPC, S3, ECR, ECS, the Step Functions pipeline that runs every 3 days, the Earnings Gap intake).
 
 ## Stack
 
