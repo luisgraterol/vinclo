@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PHASES, applyOp, clock, newOnboarding, nextStep, OpError, pausedDays, type Onboarding } from '@/lib/admin/onboarding';
-import { addressLine, bedBathLine, newOwner, newProperty } from '@/lib/admin/model';
+import { addressLine, bedBathLine, newOwner, newProperty, todayIn } from '@/lib/admin/model';
 import { parseEdit, parseNewProperty } from '@/lib/admin/parse';
 import { applyEntryOp, claimHoursLeft, newEntry, overLimit, parseEntry, todayItems } from '@/lib/admin/entries';
 import { hasFilter, parseFilter, propertyMatches } from '@/lib/admin/filter';
@@ -83,13 +83,24 @@ describe('nextStep', () => {
   });
 });
 
+describe('owner-facing time zone', () => {
+  it("uses the property's market, not the admin's zone", () => {
+    const now = new Date('2026-12-19T05:30:00Z'); // 00:30 in Miami, 23:30 the day before in Nashville
+    expect(todayIn('miami', now)).toBe('2026-12-19');
+    expect(todayIn('nashville', now)).toBe('2026-12-18');
+    const nashville = { ...prop, market: 'nashville' as const };
+    const call = messagesFor(base(), { ...owner, lang: 'en' }, nashville, '2026-01-10').find((m) => m.key === 'permissions')!;
+    expect(call.body).toContain('at [time] (Nashville time)');
+  });
+});
+
 describe('messagesFor', () => {
   it('fills known values in the owner language and leaves unknowns bracketed', () => {
     const p = applyOp(base(), { op: 'milestone', key: 'slotOpened', date: '2026-01-10' }, 'r', '2026-01-10');
     const welcome = messagesFor(p, owner, prop, '2026-01-10').find((m) => m.key === 'welcome')!;
     expect(welcome.body).toContain('Bienvenido, Ana María.');
     expect(welcome.body).toContain('su cupo abre el 2026-01-10');
-    expect(welcome.body).toContain('[horario A]');
+    expect(welcome.body).toContain('[horario A] o [horario B] (hora de Miami)');
     expect(messagesFor(p, owner, prop, '2026-01-10').find((m) => m.key === 'reminder')!.body).toContain('2026-01-24');
   });
 });

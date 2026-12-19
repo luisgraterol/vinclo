@@ -6,6 +6,17 @@
 export type Market = 'miami' | 'nashville';
 export type Lang = 'en' | 'es';
 
+/** What an owner reads uses the zone of their property's market, never the admin's (DISPLAY_TZ). */
+export const MARKETS: Record<Market, { city: string; tz: string }> = {
+  miami: { city: 'Miami', tz: 'America/New_York' },
+  nashville: { city: 'Nashville', tz: 'America/Chicago' },
+};
+
+/** Today in a property's market, as YYYY-MM-DD: the day its onboarding clock and records use. */
+export function todayIn(market: Market, now = new Date()): string {
+  return now.toLocaleDateString('en-CA', { timeZone: MARKETS[market].tz });
+}
+
 export interface Owner {
   id: string;
   firstName: string;

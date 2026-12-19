@@ -3,7 +3,7 @@ import { pipelineArn } from '@/lib/admin/aws';
 import { parseCallSheet } from '@/lib/admin/callsheet';
 import { ackAlertIn, ackRunIn, failureSummary, stageOrder, stagesFromHistory, withAcks, type HistoryEvent } from '@/lib/admin/runs';
 import { averageDuration, filterAlerts, health, leadStats } from '@/lib/admin/summary';
-import { formatCT, formatDuration, formatSpan, nextWeeklyRun } from '@/lib/admin/time';
+import { formatClock, formatDay, formatDuration, formatSpan, formatTime, nextWeeklyRun } from '@/lib/admin/time';
 import type { AlertItem, Run, Snapshot } from '@/lib/admin/types';
 
 const DEFINITION = JSON.stringify({
@@ -183,8 +183,13 @@ describe('summary', () => {
 });
 
 describe('time', () => {
-  it('formats in Central Time', () => {
-    expect(formatCT('2026-12-15T12:42:00Z')).toBe('Tue Dec 15, 6:42 CT');
+  it('formats in Venezuela time, the same offset all year', () => {
+    expect(formatTime('2026-12-15T12:42:00Z')).toBe('Tue Dec 15, 8:42 VET');
+    expect(formatTime('2026-07-15T12:42:00Z')).toBe('Wed Jul 15, 8:42 VET');
+    expect(formatDay('2026-12-16T03:00:00Z')).toBe('Tue Dec 15'); // 23:00 the day before
+    // The schedule stays at 5:00 Central: 7:00 in Venezuela in winter, 6:00 in summer
+    expect(formatClock(nextWeeklyRun(new Date('2026-12-17T12:00:00Z')).toISOString())).toBe('7:00 VET');
+    expect(formatClock(nextWeeklyRun(new Date('2026-07-01T12:00:00Z')).toISOString())).toBe('6:00 VET');
   });
 
   it('formats durations and spans', () => {

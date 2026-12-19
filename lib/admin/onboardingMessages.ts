@@ -1,4 +1,4 @@
-import { addressLine, type Lang, type Owner, type Property } from './model';
+import { MARKETS, addressLine, type Lang, type Owner, type Property } from './model';
 import { clock, type Onboarding } from './onboarding';
 
 // Owner-facing onboarding messages (Onboarding Playbook scripts). Known values are filled in;
@@ -21,8 +21,8 @@ const MESSAGES: Message[] = [
     channel: 'Email with the timeline and Intake PDFs, plus a WhatsApp heads-up',
     subject: { en: 'Welcome to Vinclo: your 14-day timeline', es: 'Bienvenido a Vinclo: su cronograma de 14 días' },
     body: {
-      en: "Welcome aboard, {name}. Attached is your 14-day timeline: your slot opens on {slotDate} and we aim to be live before day 14. Two things from you, about 30 minutes in total: 1) the intake form (attached), 2) a 15-minute access call on your phone to add us as co-host: [time A] or [time B]? Every step after that is on us. You'll hear from me every day until launch.",
-      es: 'Bienvenido, {name}. Le adjunto su cronograma de 14 días: su cupo abre el {slotDate} y apuntamos a estar publicados antes del día 14. Dos cosas de su parte, unos 30 minutos en total: 1) el formulario de información (adjunto), 2) una llamada de 15 minutos desde su teléfono para agregarnos como co-host: ¿[horario A] o [horario B]? Todo lo demás corre por nuestra cuenta. Sabrá de mí todos los días hasta el lanzamiento.',
+      en: "Welcome aboard, {name}. Attached is your 14-day timeline: your slot opens on {slotDate} and we aim to be live before day 14. Two things from you, about 30 minutes in total: 1) the intake form (attached), 2) a 15-minute access call on your phone to add us as co-host: [time A] or [time B] ({zone})? Every step after that is on us. You'll hear from me every day until launch.",
+      es: 'Bienvenido, {name}. Le adjunto su cronograma de 14 días: su cupo abre el {slotDate} y apuntamos a estar publicados antes del día 14. Dos cosas de su parte, unos 30 minutos en total: 1) el formulario de información (adjunto), 2) una llamada de 15 minutos desde su teléfono para agregarnos como co-host: ¿[horario A] o [horario B] ({zone})? Todo lo demás corre por nuestra cuenta. Sabrá de mí todos los días hasta el lanzamiento.',
     },
   },
   {
@@ -31,8 +31,8 @@ const MESSAGES: Message[] = [
     when: 'At least 1 day before the access call',
     channel: 'Email with the D04 PDF',
     body: {
-      en: 'Hi {name}, ahead of our call on [date] at [time], here is the one page that shows exactly what co-host access lets us do, what it never reaches, and what always needs your OK. Please have the Airbnb app updated on your phone and know who receives your 2-step verification codes. See you on [date].',
-      es: 'Hola {name}, antes de nuestra llamada del [fecha] a las [hora], le envío la página que muestra exactamente qué nos permite hacer el acceso de co-host, a qué nunca llega y qué siempre necesita su aprobación. Por favor tenga la app de Airbnb actualizada en su teléfono y sepa quién recibe sus códigos de verificación. Hablamos el [fecha].',
+      en: 'Hi {name}, ahead of our call on [date] at [time] ({zone}), here is the one page that shows exactly what co-host access lets us do, what it never reaches, and what always needs your OK. Please have the Airbnb app updated on your phone and know who receives your 2-step verification codes. See you on [date].',
+      es: 'Hola {name}, antes de nuestra llamada del [fecha] a las [hora] ({zone}), le envío la página que muestra exactamente qué nos permite hacer el acceso de co-host, a qué nunca llega y qué siempre necesita su aprobación. Por favor tenga la app de Airbnb actualizada en su teléfono y sepa quién recibe sus códigos de verificación. Hablamos el [fecha].',
     },
   },
   {
@@ -98,7 +98,9 @@ export interface RenderedMessage extends Omit<Message, 'subject' | 'body'> {
 /** Messages for a property, in the owner's language, with the known values filled in. */
 export function messagesFor(o: Onboarding, owner: Owner, prop: Property, today: string): RenderedMessage[] {
   const c = clock(o, today);
+  const { city } = MARKETS[prop.market];
   const vars: Record<string, string> = {
+    zone: owner.lang === 'es' ? `hora de ${city}` : `${city} time`, // call times are typed by hand
     name: owner.firstName || '[name]',
     property: addressLine(prop),
     slotDate: fmt(o.milestones.slotOpened),
