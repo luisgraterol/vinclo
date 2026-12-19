@@ -4,7 +4,9 @@ import { dynamo } from './aws';
 import { newOwner, newProperty, todayIn, type Owner, type Property } from './model';
 import { applyEntryOp, newEntry, type Entry, type EntryOp, type NewEntry } from './entries';
 import { applyOp, newOnboarding, type Onboarding, type Op } from './onboarding';
+import { applyFridayStatus, FridayError, newFriday, routineMonday, type FridayData, type FridayFile, type FridayStatus } from './friday';
 import type { EditRequest, NewPropertyRequest } from './parse';
+import { routineId } from './routines';
 
 const TABLE = process.env.OPS_TABLE_NAME || 'vinclo-ops';
 // One table, one partition per record type: pk = type, sk = id (an onboarding's id is its property's id).
@@ -13,6 +15,7 @@ const PROPERTY = 'PROPERTY';
 const ONBOARDING = 'ONBOARDING';
 const ENTRY = 'ENTRY'; // sk = <propertyId>#<entryId>
 const ROUTINE = 'ROUTINE'; // sk = <routine id>, see routineId()
+const FRIDAY = 'FRIDAY'; // sk = <propertyId>#<weekEnd>: one Friday File per property and week
 
 /** Today for the lists that mix markets, as YYYY-MM-DD. For one property use todayIn(market). */
 export function todayET(now = new Date()): string {
@@ -146,4 +149,49 @@ export async function listRoutineDone(): Promise<string[]> {
 
 export async function setRoutine(id: string, done: boolean, by: string): Promise<void> {
   await dynamo().send(new PutCommand({ TableName: TABLE, Item: { pk: ROUTINE, sk: id, data: { id, done, by, at: new Date().toISOString() } } }));
+}
+
+// ---- Friday File
+
+export const getFriday = (propertyId: string, weekEnd: string) => get<FridayFile>(FRIDAY, `${propertyId}#${weekEnd}`);
+
+export async function listFridays(weekEnd: string): Promise<FridayFile[]> {
+  return (await list<FridayFile>(FRIDAY)).filter((f) => f.weekEnd === weekEnd);
+}
+
+const putFriday = (f: FridayFile, expected: number | null) =>
+  dynamo().send(
+    new PutCommand({
+      TableName: TABLE,
+      Item: { pk: FRIDAY, sk: `${f.propertyId}#${f.weekEnd}`, data: f },
+      ...(expected === null
+        ? { ConditionExpression: 'attribute_not_exists(pk)' }
+        : { ConditionExpression: '#d.version = :v', ExpressionAttributeNames: { '#d': 'data' }, ExpressionAttributeValues: { ':v': expected } }),
+    }),
+  );
+
+/** Saves the draft content. The first save creates the file; a sent file is final. */
+export async function saveFriday(propertyId: string, weekEnd: string, data: FridayData, by: string): Promise<FridayFile> {
+  const current = await getFriday(propertyId, weekEnd);
+  if (!current) {
+    const created = newFriday(propertyId, weekEnd, data, by);
+    await putFriday(created, null);
+    return created;
+  }
+  if (current.status === 'sent') throw new FridayError('already_sent');
+  const next: FridayFile = { ...current, data, by, updatedAt: new Date().toISOString(), version: current.version + 1 };
+  await putFriday(next, current.version);
+  return next;
+}
+
+/** draft -> ready -> sent. Ready closes "Prepare the Friday File" and sent closes "Send the Friday File" for that week. */
+export async function changeFridayStatus(propertyId: string, weekEnd: string, status: FridayStatus, by: string): Promise<FridayFile | null> {
+  const current = await getFriday(propertyId, weekEnd);
+  if (!current) return null;
+  const next = { ...applyFridayStatus(current, status), version: current.version + 1, by };
+  await putFriday(next, current.version);
+  const period = routineMonday(weekEnd);
+  await setRoutine(routineId('prepFriday', period, propertyId), status !== 'draft', by);
+  await setRoutine(routineId('sendFriday', period, propertyId), status === 'sent', by);
+  return next;
 }
