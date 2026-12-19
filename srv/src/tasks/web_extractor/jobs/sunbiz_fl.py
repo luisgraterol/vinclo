@@ -17,12 +17,14 @@ from __future__ import annotations
 import io
 import logging
 import os
+import subprocess
 import tempfile
 import time
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import BinaryIO
 
 from common.entities import entity_key, looks_like_entity
 from tasks.web_extractor.base import Item, JobContext
@@ -110,6 +112,19 @@ def target_names(ctx: JobContext) -> set[str]:
     return wanted
 
 
+@contextmanager
+def open_member(zip_path: Path, member: str) -> Iterator[BinaryIO]:
+    """Stream one zip member through `unzip`.
+
+    The state compresses the file with Deflate64, which Python's `zipfile` cannot read.
+    """
+    with subprocess.Popen(["unzip", "-p", str(zip_path), member], stdout=subprocess.PIPE) as proc:
+        yield proc.stdout
+    # Only reached when the member was read to the end; `unzip` checks its CRC.
+    if proc.returncode:
+        raise RuntimeError(f"unzip {member} exited with code {proc.returncode}")
+
+
 def iter_records(zip_path: Path) -> Iterator[str]:
     """Yield fixed-width records from the zip on disk, tolerating optional line breaks.
 
@@ -118,7 +133,7 @@ def iter_records(zip_path: Path) -> Iterator[str]:
     """
     with zipfile.ZipFile(zip_path) as archive:
         for member in archive.namelist():
-            with archive.open(member) as handle:
+            with open_member(zip_path, member) as handle:
                 text = io.TextIOWrapper(handle, encoding="latin-1", newline="")
                 buffer = ""
                 for line in text:

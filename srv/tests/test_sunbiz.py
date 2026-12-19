@@ -1,3 +1,5 @@
+import base64
+
 import pytest
 
 from tasks.web_extractor.jobs import sunbiz_fl
@@ -66,3 +68,28 @@ def test_download_gives_up_after_the_last_attempt(monkeypatch):
     with pytest.raises(OSError), sunbiz_fl.download("x"):
         pass
     assert len(calls) == sunbiz_fl.DOWNLOAD_ATTEMPTS
+
+
+# One member with the records "SUN 0 LLC" to "SUN 2 LLC", compressed with Deflate64 like the
+# state's file. Python cannot write that method, so the zip is stored here.
+DEFLATE64_ZIP = base64.b64decode(
+    "UEsDBBQAAAAJAAGTkl1521VvfwAAAOQQAAAMAAAAY29yZGF0YTAudHh07cHLDYQwDEDBOxI9vBI224EF5INsRyKk/1"
+    "b2uNxyRsoM/LXufFDdeCeJKso8DmDpMvZ6cNbsDAVMitNuJrKAdeGhdSeguvFOElWUeRzA0mXs9eCs2RkKmBSn3Uxk"
+    "AevCQ+vOF9WNd5KooszjAJYuY68HZ83OUMCkOO1mIgv4AVBLAQIUAxQAAAAJAAGTkl1521VvfwAAAOQQAAAMAAAAAA"
+    "AAAAAAAACAAQAAAABjb3JkYXRhMC50eHRQSwUGAAAAAAEAAQA6AAAAqQAAAAAA"
+)
+
+
+def test_iter_records_reads_deflate64(tmp_path):
+    path = tmp_path / "cor.zip"
+    path.write_bytes(DEFLATE64_ZIP)
+    expected = [make_record(name=f"SUN {i} LLC") for i in range(3)]
+    assert list(sunbiz_fl.iter_records(path)) == expected
+
+
+def test_iter_records_rejects_corrupt_data(tmp_path):
+    path = tmp_path / "cor.zip"
+    at = DEFLATE64_ZIP.index(b"cordata0.txt") + 20  # inside the compressed data
+    path.write_bytes(DEFLATE64_ZIP[:at] + b"\xff\xff" + DEFLATE64_ZIP[at + 2 :])
+    with pytest.raises(RuntimeError, match="unzip"):
+        list(sunbiz_fl.iter_records(path))
