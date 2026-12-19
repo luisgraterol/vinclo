@@ -4,7 +4,7 @@ import styles from './Ops.module.css';
 export type PropertyTab = 'overview' | 'friday' | 'monthly';
 
 /** The property's sections: its operations, and one tab for each recurring report. A dot means that report is waiting. */
-export default function PropertyTabs({ id, tab, due }: { id: string; tab: PropertyTab; due: DueReport[] }) {
+export default function PropertyTabs({ id, tab, due, from }: { id: string; tab: PropertyTab; due: DueReport[]; from?: boolean }) {
   const waiting = (t: PropertyTab) => due.some((d) => d.tab === t);
   const items: { key: PropertyTab; label: string }[] = [
     { key: 'overview', label: 'Operations' },
@@ -14,7 +14,7 @@ export default function PropertyTabs({ id, tab, due }: { id: string; tab: Proper
   return (
     <nav className={styles.tabs} aria-label="Property sections">
       {items.map((i) => (
-        <a key={i.key} href={i.key === 'overview' ? `/admin/properties/${id}` : `/admin/properties/${id}?tab=${i.key}`} aria-current={tab === i.key ? 'page' : undefined} className={tab === i.key ? styles.tabOn : ''}>
+        <a key={i.key} href={`/admin/properties/${id}${i.key === 'overview' ? '' : `?tab=${i.key}`}${from ? `${i.key === 'overview' ? '?' : '&'}from=1` : ''}`} aria-current={tab === i.key ? 'page' : undefined} className={tab === i.key ? styles.tabOn : ''}>
           {i.label}{waiting(i.key) ? <i className={styles.tabDot} aria-label="Waiting" /> : null}
         </a>
       ))}

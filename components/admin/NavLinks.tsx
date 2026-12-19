@@ -8,6 +8,7 @@ const ICON = { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strok
 const LINKS = [
   { href: '/admin/today', label: 'Today', exact: false, icon: <path d="M3 3.5h10v9H3zM3 6.5h10M6 2v3M10 2v3" /> },
   { href: '/admin', label: 'Monitor', exact: true, icon: <path d="M1.5 8h3l2-5 3 10 2-5h3" /> },
+  { href: '/admin/owners', label: 'Owners', exact: false, icon: <path d="M8 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 13.5c.5-2.5 2.6-4 5-4s4.5 1.5 5 4" /> },
   { href: '/admin/properties', label: 'Properties', exact: false, icon: <path d="M2 7.5 8 2.5l6 5M3.5 6.5v7h9v-7M6.5 13.5v-4h3v4" /> },
 ];
 
