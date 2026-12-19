@@ -64,7 +64,8 @@ function put(page: PDFPage, font: PDFFont, text: string, x: number, y: number, o
 function tableCell(page: PDFPage, font: PDFFont, text: string, x: number, base: number, w: number, align: Align = 'left') {
   if (!text) return;
   const ax = align === 'center' ? x : align === 'right' ? x : x;
-  if (font.widthOfTextAtSize(text, 7.8) <= w || w < 40) { put(page, font, text, ax, base, { size: 7.8, w, min: 6.6, align }); return; }
+  const size = w < 50 ? 7.2 : 7.8; // narrow columns (dates in Reviews) use one size for every row
+  if (font.widthOfTextAtSize(text, size) <= w || w < 40) { put(page, font, text, ax, base, { size, w, min: 6.4, align }); return; }
   const lines = wrap(font, text, 6.4, w, 2);
   if (lines.length < 2) { put(page, font, lines[0], ax, base, { size: 6.4, w, align }); return; }
   put(page, font, lines[0], ax, base + 3.4, { size: 6.4, w, align });
@@ -80,7 +81,7 @@ const PAGE1: Record<string, { header: number; cols: ColLayout[] }> = {
 const PAGE2: Record<string, { header: number; cols: ColLayout[] }> = {
   pricing: { header: 685.8, cols: [{ x: 47.2, w: 154 }, { x: 206.6, w: 112 }, { x: 323.6, w: 244 }] },
   issues: { header: 528.6, cols: [{ x: 47.2, w: 160 }, { x: 211.9, w: 198 }, { x: 414.1, w: 154 }] },
-  reviews: { header: 296.7, cols: [{ x: 47.2, w: 40 }, { x: 100.7, w: 14, align: 'center' }, { x: 124.5, w: 107 }, { x: 235.8, w: 60 }] },
+  reviews: { header: 296.7, cols: [{ x: 47.2, w: 44 }, { x: 100.7, w: 14, align: 'center' }, { x: 124.5, w: 107 }, { x: 235.8, w: 60 }] },
   requests: { header: 296.7, cols: [{ x: 320.6, w: 125 }, { x: 449.7, w: 54 }, { x: 506.6, w: 62 }] },
 };
 
@@ -121,7 +122,7 @@ export async function buildFridayPdf(data: FridayData, head: FridayHeader): Prom
     p1.drawLine({ start: { x: 326.6, y: 576.6 }, end: { x: 328.6, y: 574.3 }, thickness: 1, color: NAVY });
     p1.drawLine({ start: { x: 328.6, y: 574.3 }, end: { x: 331.4, y: 579.2 }, thickness: 1, color: NAVY });
   } else {
-    wrap(f.regular, data.decisions, 7.4, 236, 2).forEach((line, i) => put(p1, f.regular, line, 324.5, 560.4 - i * 9.4, { size: 7.4 }));
+    wrap(f.regular, data.decisions, 7.2, 236, 2).forEach((line, i) => put(p1, f.regular, line, 324.5, 561.2 - i * 8.8, { size: 7.2 }));
   }
   put(p1, f.regular, dayLabel(data.replyBy), 368.6, 541.2, { size: 8.2, w: 190 });
 

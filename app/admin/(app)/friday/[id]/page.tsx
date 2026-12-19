@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import FridayEditor from '@/components/admin/FridayEditor';
-import { demoData } from '@/lib/admin/demo';
+import { demoData, demoFridays } from '@/lib/admin/demo';
 import { isWeekEnd, weekEndOf, type FridayFile } from '@/lib/admin/friday';
 import { getFriday, getOnboarding, getOwner, getProperty, listEntries, todayET } from '@/lib/admin/ops';
 import { isDemo } from '@/lib/admin/session';
@@ -26,6 +26,7 @@ export default async function FridayEditorPage({ params, searchParams }: { param
     owner = d.owners.find((o) => o.id === property?.ownerId);
     entries = d.entries.filter((e) => e.propertyId === id);
     live = d.onboardings.find((o) => o.propertyId === id)?.milestones.live;
+    file = demoFridays(weekEnd).find((f) => f.propertyId === id) ?? null;
   } else {
     property = await getProperty(id);
     if (property) {
