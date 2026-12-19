@@ -298,13 +298,16 @@ def test_manual_contact_with_another_phone_is_flagged_not_failed(tmp_path, caplo
 
 
 class FakeSheets:
+    """Records what would be published; the real update is tested in test_sheet.py."""
+
     written: list = []
 
     def __init__(self, token, sheet_id):
         self.token, self.id = token, sheet_id
 
-    def replace_values(self, tab, rows):
-        FakeSheets.written.append((self.id, tab, rows))
+
+def fake_publish(client, tab, columns, rows, storage):
+    FakeSheets.written.append((client.id, tab, columns, rows))
 
 
 def publish_env(monkeypatch):
@@ -315,6 +318,7 @@ def publish_env(monkeypatch):
     monkeypatch.setenv("GOOGLE_AUDIENCE", "//iam.googleapis.com/x")
     monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT", "sa@x.iam.gserviceaccount.com")
     monkeypatch.setattr(google, "SheetsClient", FakeSheets)
+    monkeypatch.setattr("tasks.crm_sync.sheet.publish", fake_publish)
     monkeypatch.setattr(google, "sheets_token", lambda audience, account: "tok")
 
 
@@ -325,7 +329,12 @@ def test_publishes_the_call_sheet_once_hubspot_matches(tmp_path, monkeypatch):
     ok = synced("11", **row(vinclo_last_seen=TODAY), hs_lead_status="NEW")
     assert run(args(tmp_path), FakeClient({"mia-1": ok})) == 0
     assert FakeSheets.written == [
-        ("sheet-1", "Call sheet", [["vinclo_lead_key", "phone"], ["mia-1", "3055551234"]])
+        (
+            "sheet-1",
+            "Call sheet",
+            ["vinclo_lead_key", "phone"],
+            [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}],
+        )
     ]
 
 
@@ -369,7 +378,7 @@ def test_holds_back_owners_a_person_must_look_at(tmp_path, monkeypatch):
     write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
     write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
     assert run(args(tmp_path), FakeClient()) == 0  # no contact of its own
-    assert FakeSheets.written[0][2] == [["vinclo_lead_key", "phone"]]
+    assert FakeSheets.written[0][3] == []
 
 
 def test_does_not_publish_when_hubspot_is_out_of_sync(tmp_path, monkeypatch):
@@ -392,7 +401,7 @@ def test_publish_failure_fails_the_run(tmp_path, monkeypatch):
     def boom(*_):
         raise RuntimeError("403")
 
-    monkeypatch.setattr(FakeSheets, "replace_values", boom)
+    monkeypatch.setattr("tasks.crm_sync.sheet.publish", boom)
     write_export(tmp_path, [row(vinclo_last_seen=TODAY)])
     write_callsheet(tmp_path, [{"vinclo_lead_key": "mia-1", "phone": "3055551234"}])
     ok = synced("11", **row(vinclo_last_seen=TODAY), hs_lead_status="NEW")

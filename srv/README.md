@@ -56,7 +56,12 @@ por dueño, identificado por `vinclo_lead_key` (propiedad de valor único).
 - Un contacto manual sin `vinclo_lead_key` con el mismo teléfono se reutiliza en vez de duplicarse.
 - El token vive en SSM (`/vinclo/crm-sync/hubspot-token`); local: `HUBSPOT_TOKEN`.
 - Al terminar, si HubSpot quedó igual al archivo, publica el call sheet en el Google Sheet
-  (`SHEET_ID`, solo los valores: formato y filtros se conservan). Deja fuera a los dueños que
+  (`SHEET_ID`). **Solo toca sus propias columnas**: las que agregue una persona, y las filas escritas a
+  mano (sin `vinclo_lead_key`), se conservan. Cada unidad se reconoce por `ref` y su fila se mueve
+  completa al ordenar. Antes de tocar nada guarda las columnas manuales en
+  `exports/callsheet/manual-columns.json`; si una unidad sale de la hoja y vuelve, se le restauran
+  (menos las fórmulas). No renombrar ni borrar las columnas propias: la publicación falla sin
+  cambiar nada. Deja fuera a los dueños que
   "needs a person". Entra a Google sin llave: la task role firma una llamada de AWS, Google la
   canjea (Workload Identity Federation, pool `aws-vinclo`) y suplanta a
   `vinclo-sheet-sync@vinclo-518022.iam.gserviceaccount.com`, que es editor del Sheet. Si falla
