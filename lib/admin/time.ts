@@ -1,9 +1,11 @@
-// Time helpers for the Monitor. Everything is shown in Central Time, the zone of the weekly schedule.
+// Time helpers for the admin. Times are shown in Venezuela time (UTC-4 all year), where the team works.
 
-export const TZ = 'America/Chicago';
+export const DISPLAY_TZ = 'America/Caracas';
+/** Zone of the pipeline's weekly schedule; only used to work out the next run. */
+const SCHEDULE_TZ = 'America/Chicago';
 
 const dtf = new Intl.DateTimeFormat('en-US', {
-  timeZone: TZ,
+  timeZone: DISPLAY_TZ,
   weekday: 'short',
   month: 'short',
   day: 'numeric',
@@ -16,14 +18,20 @@ function parts(d: Date): Record<string, string> {
   return Object.fromEntries(dtf.formatToParts(d).map((p) => [p.type, p.value]));
 }
 
-/** "Mon Dec 15, 6:42 CT" */
-export function formatCT(iso: string): string {
+/** "8:42 VET" */
+export function formatClock(iso: string): string {
   const p = parts(new Date(iso));
-  return `${p.weekday} ${p.month} ${p.day}, ${Number(p.hour)}:${p.minute} CT`;
+  return `${Number(p.hour)}:${p.minute} VET`;
+}
+
+/** "Mon Dec 15, 8:42 VET" */
+export function formatTime(iso: string): string {
+  const p = parts(new Date(iso));
+  return `${p.weekday} ${p.month} ${p.day}, ${formatClock(iso)}`;
 }
 
 /** "Mon Dec 15" */
-export function formatDayCT(iso: string): string {
+export function formatDay(iso: string): string {
   const p = parts(new Date(iso));
   return `${p.weekday} ${p.month} ${p.day}`;
 }
@@ -47,7 +55,7 @@ export function formatSpan(sec: number): string {
 
 function offsetMs(at: Date): number {
   const f = new Intl.DateTimeFormat('en-US', {
-    timeZone: TZ,
+    timeZone: SCHEDULE_TZ,
     hourCycle: 'h23',
     year: 'numeric',
     month: 'numeric',
@@ -70,7 +78,7 @@ function chicagoToUtc(y: number, m: number, d: number, h: number): Date {
 /** Next run of the weekly schedule (cron "0 5 ? * MON *", America/Chicago) after `now`. */
 export function nextWeeklyRun(now: Date): Date {
   const f = new Intl.DateTimeFormat('en-US', {
-    timeZone: TZ,
+    timeZone: SCHEDULE_TZ,
     year: 'numeric',
     month: 'numeric',
     day: 'numeric',

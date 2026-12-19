@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DISPLAY_TZ } from '@/lib/admin/time';
 import { addressLine, bedBathLine, type Owner, type Property } from '@/lib/admin/model';
 import { MILESTONES, PHASES, OpError, applyOp, clock, nextStep, progress, type Onboarding, type Op } from '@/lib/admin/onboarding';
 import { phoneDigits } from '@/lib/admin/phone';
@@ -25,8 +26,8 @@ const ERRORS: Record<string, string> = {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** 2026-12-18 -> "Dec 18" (with the year when it is not the current one). */
 const day = (iso: string, today: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}${iso.slice(0, 4) === today.slice(0, 4) ? '' : `, ${iso.slice(0, 4)}`}`;
-/** An ISO instant in Miami time: "Dec 18, 3:35 PM". */
-const stamp = (iso: string) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+/** An ISO instant in Venezuela time: "Dec 18, 3:35 PM". */
+const stamp = (iso: string) => new Date(iso).toLocaleString('en-US', { timeZone: DISPLAY_TZ, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 /** "lgraterol@vinclorealestate.com" -> "lgraterol" */
 const who = (by: string) => by.split('@')[0];
 const channels = (c: string) => [/email/i.test(c) && 'Email', /whatsapp/i.test(c) && 'WhatsApp'].filter(Boolean) as string[];

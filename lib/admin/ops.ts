@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { dynamo } from './aws';
-import { newOwner, newProperty, type Owner, type Property } from './model';
+import { newOwner, newProperty, todayIn, type Owner, type Property } from './model';
 import { applyEntryOp, newEntry, type Entry, type EntryOp, type NewEntry } from './entries';
 import { applyOp, newOnboarding, type Onboarding, type Op } from './onboarding';
 import type { EditRequest, NewPropertyRequest } from './parse';
@@ -14,9 +14,9 @@ const ONBOARDING = 'ONBOARDING';
 const ENTRY = 'ENTRY'; // sk = <propertyId>#<entryId>
 const ROUTINE = 'ROUTINE'; // sk = <routine id>, see routineId()
 
-/** Today in the markets' time zone (Miami and Nashville), as YYYY-MM-DD. */
+/** Today for the lists that mix markets, as YYYY-MM-DD. For one property use todayIn(market). */
 export function todayET(now = new Date()): string {
-  return now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  return todayIn('miami', now);
 }
 
 async function list<T>(pk: string): Promise<T[]> {
@@ -64,9 +64,9 @@ export async function createProperty(req: NewPropertyRequest, by: string): Promi
 
 /** Applies one operation to a property's onboarding. A concurrent edit fails the version check. */
 export async function updateOnboarding(propertyId: string, op: Op, by: string): Promise<Onboarding | null> {
-  const current = await getOnboarding(propertyId);
-  if (!current) return null;
-  const next = { ...applyOp(current, op, by, todayET()), version: current.version + 1 };
+  const [current, property] = await Promise.all([getOnboarding(propertyId), getProperty(propertyId)]);
+  if (!current || !property) return null;
+  const next = { ...applyOp(current, op, by, todayIn(property.market)), version: current.version + 1 };
   await dynamo().send(
     new PutCommand({
       TableName: TABLE,

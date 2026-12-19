@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import PropertyView from '@/components/admin/PropertyView';
-import type { Owner, Property } from '@/lib/admin/model';
+import { todayIn, type Owner, type Property } from '@/lib/admin/model';
 import type { Onboarding } from '@/lib/admin/onboarding';
 import { demoData } from '@/lib/admin/demo';
 import type { Entry } from '@/lib/admin/entries';
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function PropertyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const today = todayET();
+  let today = todayET();
   const demo = await isDemo();
   let property: Property | null | undefined;
   let onboarding: Onboarding | null | undefined;
@@ -29,5 +29,6 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
     entries = property ? await listEntries(id) : [];
   }
   if (!property || !onboarding || !owner) notFound();
+  if (!demo) today = todayIn(property.market); // demo dates are built from todayET
   return <PropertyView initial={onboarding} property={property} owner={owner} today={today} demo={demo} entries={entries} />;
 }

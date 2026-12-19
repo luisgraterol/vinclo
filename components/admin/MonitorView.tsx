@@ -9,7 +9,7 @@ import {
   leadStats,
   type AlertFilter,
 } from '@/lib/admin/summary';
-import { formatCT, formatDayCT, formatDuration, formatSpan } from '@/lib/admin/time';
+import { formatClock, formatDay, formatDuration, formatSpan, formatTime } from '@/lib/admin/time';
 import type { AlertItem, Run, RunStage, Snapshot } from '@/lib/admin/types';
 import styles from './MonitorView.module.css';
 
@@ -139,7 +139,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
             </b>
             <small>
               {sheet
-                ? `${sheet.units.toLocaleString('en-US')} units · ${formatDayCT(sheet.publishedAt)}`
+                ? `${sheet.units.toLocaleString('en-US')} units · ${formatDay(sheet.publishedAt)}`
                 : (snap.errors.callSheet ?? 'Shown after the next run')}
             </small>
           </div>
@@ -149,7 +149,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
               {last ? runLabel(last) : '—'}
             </b>
             <small>
-              {last ? formatCT(last.startedAt) : 'No runs yet'}
+              {last ? formatTime(last.startedAt) : 'No runs yet'}
               {last?.acknowledged ? ' · acknowledged' : ''}
             </small>
           </div>
@@ -160,8 +160,8 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
           </div>
           <div className={styles.tile}>
             <span>Next run</span>
-            <b>{formatDayCT(snap.nextRunAt)}</b>
-            <small>5:00 CT{untilNext !== null ? ` · in ${formatSpan(untilNext)}` : ''}</small>
+            <b>{formatDay(snap.nextRunAt)}</b>
+            <small>{formatClock(snap.nextRunAt)}{untilNext !== null ? ` · in ${formatSpan(untilNext)}` : ''}</small>
           </div>
           <div className={styles.tile}>
             <span>Leads with listing</span>
@@ -202,7 +202,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
                   {a.title} <span className={styles.chip}>{kindLabel(a.kind)}</span>
                 </div>
                 <div className={styles.sub}>
-                  {formatCT(a.ts)}
+                  {formatTime(a.ts)}
                   {a.detail ? ` · ${a.detail}` : ''}
                 </div>
               </div>
@@ -258,7 +258,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
                             {runLabel(r)}
                           </span>
                         </td>
-                        <td>{formatCT(r.startedAt)}</td>
+                        <td>{formatTime(r.startedAt)}</td>
                         <td className={styles.num}>{r.durationSec != null ? formatDuration(r.durationSec) : '—'}</td>
                         <td>
                           <span className={styles.stages}>
@@ -282,7 +282,7 @@ export default function MonitorView({ initial }: { initial: Snapshot }) {
                                 <button
                                   type="button"
                                   className={`${styles.btn} ${styles.ghost}`}
-                                  aria-label={`Acknowledge the run of ${formatCT(r.startedAt)}`}
+                                  aria-label={`Acknowledge the run of ${formatTime(r.startedAt)}`}
                                   onClick={() => void acknowledge('run', r.name)}
                                 >
                                   Acknowledge
