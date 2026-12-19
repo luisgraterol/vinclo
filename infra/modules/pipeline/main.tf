@@ -1,4 +1,4 @@
-# Pipeline semanal: un schedule de EventBridge arranca una máquina de estados de Step Functions
+# Pipeline de leads: un schedule de EventBridge arranca una máquina de estados de Step Functions
 # que corre las tareas de ECS por etapas. Cada paso espera a que su tarea termine (runTask.sync);
 # si una falla, la ejecución se detiene y llega un aviso al topic de alertas.
 
@@ -168,10 +168,10 @@ resource "aws_iam_role_policy" "scheduler" {
 }
 
 resource "aws_scheduler_schedule" "this" {
-  name                         = var.name
-  group_name                   = aws_scheduler_schedule_group.this.name
-  schedule_expression          = "cron(${var.cron})"
-  schedule_expression_timezone = var.timezone
+  name                = var.name
+  group_name          = aws_scheduler_schedule_group.this.name
+  schedule_expression = "rate(${var.interval_days} days)"
+  start_date          = var.start_date
 
   flexible_time_window {
     mode = "OFF"

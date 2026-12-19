@@ -1,8 +1,9 @@
 // Time helpers for the admin. Times are shown in Venezuela time (UTC-4 all year), where the team works.
 
 export const DISPLAY_TZ = 'America/Caracas';
-/** Zone of the pipeline's weekly schedule; only used to work out the next run. */
-const SCHEDULE_TZ = 'America/Chicago';
+/** The pipeline's schedule; keep in step with `pipeline` in infra/live/prod/us-east-1/tasks/terragrunt.hcl. */
+const PIPELINE_START = Date.parse('2026-12-21T11:00:00Z');
+const PIPELINE_INTERVAL_MS = 3 * 86400000;
 
 const dtf = new Intl.DateTimeFormat('en-US', {
   timeZone: DISPLAY_TZ,
@@ -53,43 +54,8 @@ export function formatSpan(sec: number): string {
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-function offsetMs(at: Date): number {
-  const f = new Intl.DateTimeFormat('en-US', {
-    timeZone: SCHEDULE_TZ,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-  });
-  const p = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, Number(x.value)]));
-  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - at.getTime();
-}
-
-/** Converts a Chicago wall-clock time to a UTC Date. */
-function chicagoToUtc(y: number, m: number, d: number, h: number): Date {
-  const guess = Date.UTC(y, m - 1, d, h, 0, 0);
-  const first = guess - offsetMs(new Date(guess));
-  return new Date(guess - offsetMs(new Date(first)));
-}
-
-/** Next run of the weekly schedule (cron "0 5 ? * MON *", America/Chicago) after `now`. */
-export function nextWeeklyRun(now: Date): Date {
-  const f = new Intl.DateTimeFormat('en-US', {
-    timeZone: SCHEDULE_TZ,
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    weekday: 'short',
-  });
-  for (let i = 0; i <= 8; i++) {
-    const day = new Date(now.getTime() + i * 86400000);
-    const p = Object.fromEntries(f.formatToParts(day).map((x) => [x.type, x.value]));
-    if (p.weekday !== 'Mon') continue;
-    const at = chicagoToUtc(Number(p.year), Number(p.month), Number(p.day), 5);
-    if (at.getTime() > now.getTime()) return at;
-  }
-  throw new Error('no next run found');
+/** Next run of the pipeline after `now`: every 3 days, counted from its first run. */
+export function nextPipelineRun(now: Date): Date {
+  const runs = Math.floor((now.getTime() - PIPELINE_START) / PIPELINE_INTERVAL_MS) + 1;
+  return new Date(PIPELINE_START + Math.max(0, runs) * PIPELINE_INTERVAL_MS);
 }

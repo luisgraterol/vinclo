@@ -220,8 +220,9 @@ locals {
 module "pipeline" {
   source = "../pipeline"
 
-  name                 = "vinclo-weekly"
-  cron                 = var.pipeline.cron
+  name                 = "vinclo-weekly" # nombre histórico: cambiarlo recrea la máquina y pierde el historial
+  interval_days        = var.pipeline.interval_days
+  start_date           = var.pipeline.start_date
   stages               = var.pipeline.stages
   task_definition_arns = local.task_definition_arns
   pass_role_arns       = local.task_role_arns

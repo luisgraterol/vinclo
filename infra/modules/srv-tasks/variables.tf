@@ -60,11 +60,12 @@ variable "region" {
 
 variable "pipeline" {
   description = <<-EOT
-    Pipeline semanal: cron de arranque y etapas en orden. Los pasos de una etapa corren en
+    Pipeline: cada cuántos días corre, primera corrida (UTC) y etapas en orden. Los pasos de una etapa corren en
     paralelo; si uno falla, el pipeline se detiene. task: web-extractor | normalize | crm-sync | phone-enrich.
   EOT
   type = object({
-    cron = string
+    interval_days = number
+    start_date    = string
     stages = list(object({
       name = string
       steps = map(object({

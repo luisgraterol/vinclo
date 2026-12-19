@@ -18,7 +18,7 @@ Infra de AWS (cuenta única, `us-east-1`) para el proyecto `srv/`: una imagen Do
 | `downstream-bucket` | `vinclo-downstream` (datos normalizados) |
 | `ecr` | Repositorio ECR `vinclo-tasks` (tag móvil `prod`, conserva 20 imágenes) |
 | `ecs-cluster` | Cluster `vinclo-cluster`, log group, SNS de alertas (sin suscripción de correo: las recibe el admin) y regla EventBridge para tareas fallidas |
-| `tasks` | Task definitions `web-extractor`, `normalize`, `crm-sync` y `phone-enrich`, pipeline semanal (Step Functions), rol CI `gha-vinclo-tasks` y parámetro SSM `/vinclo/tasks/run-task` |
+| `tasks` | Task definitions `web-extractor`, `normalize`, `crm-sync` y `phone-enrich`, pipeline de leads (Step Functions), rol CI `gha-vinclo-tasks` y parámetro SSM `/vinclo/tasks/run-task` |
 | `admin-monitor` | Base del admin Monitor: tabla DynamoDB `vinclo-alerts` (TTL 90 días), Lambda `vinclo-monitor-ingest` suscrita al topic SNS de alertas, Lambda `vinclo-monitor-escalate` (cada 15 min; correo de respaldo si una alerta crítica lleva más de 1 hora abierta) y los permisos de lectura que Vercel suma a su rol |
 | `admin-auth` | User pool de Cognito del admin (solo invitación, sin MFA) y el cliente web con el que el sitio inicia sesión |
 
@@ -45,9 +45,9 @@ Notas:
 - Los nombres de bucket S3 son globales: conviene crearlos cuanto antes para que nadie más los tome.
 - Las alertas se ven en el admin (`/admin`). Solo si una alerta crítica sigue abierta tras 1 hora llega un correo de respaldo (SES, módulo `admin-monitor`).
 
-## Pipeline semanal
+## Pipeline de leads
 
-Un solo schedule (lunes 5:00, America/Chicago) arranca la máquina de estados `vinclo-weekly`
+Un solo schedule (cada 3 días a las 11:00 UTC, 7:00 en Venezuela, desde el lunes 2026-12-21) arranca la máquina de estados `vinclo-weekly`
 (Step Functions), que corre las tareas por etapas:
 
 ```

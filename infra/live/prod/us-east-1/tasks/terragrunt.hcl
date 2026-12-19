@@ -92,12 +92,15 @@ inputs = {
 
   alerts_topic_arn = dependency.ecs_cluster.outputs.alerts_topic_arn
 
-  # Pipeline semanal (Step Functions). Etapas en orden; los pasos de una etapa corren en
+  # Pipeline de leads (Step Functions). Etapas en orden; los pasos de una etapa corren en
   # paralelo y la siguiente etapa arranca solo si todos terminaron bien. Si algo falla, se
   # detiene todo y llega un correo. Para agregar un job: un paso en la etapa que corresponda.
   # Los nombres de etapas y pasos deben ser únicos en todo el pipeline.
   pipeline = {
-    cron = "0 5 ? * MON *" # lunes 5:00, America/Chicago
+    # Cada 3 días a las 11:00 UTC (7:00 en Venezuela todo el año), desde el lunes 21 de diciembre de
+    # 2026. Si se cambia, actualizar también lib/admin/time.ts, que calcula "Next run" en el admin.
+    interval_days = 3
+    start_date    = "2026-12-21T11:00:00Z"
     stages = [
       {
         name = "Extract"
