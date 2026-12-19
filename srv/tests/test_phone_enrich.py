@@ -90,6 +90,23 @@ def test_public_phone_is_verified_before_it_reaches_the_sheet(tmp_path):
     assert read(tmp_path, "exports/leads/leads-latest.csv")[0]["vinclo_tier"] == "a"
 
 
+def test_held_market_costs_nothing_and_stays_off_the_sheet(tmp_path, monkeypatch):
+    owners = [owner("a", "3055550001"), owner("n", "6155550001", market="nashville")]
+    owners.append(owner("m", market="nashville"))
+    units = [unit("a"), *(unit(k, city="NASHVILLE", market="nashville") for k in ("n", "m"))]
+    seed(tmp_path, owners, units)
+    client = FakeClient(book={"m": ["6155550002"]})
+    st.run(args(tmp_path), client)
+    assert client.traced == [] and client.scrubbed == ["3055550001"]
+    assert set(sheet(tmp_path)) == {"a"}
+    assert excluded(tmp_path) == {"n": st.HELD, "m": st.HELD}
+
+    monkeypatch.setattr(st, "HELD_MARKETS", frozenset())
+    seed(tmp_path, owners, units)
+    st.run(args(tmp_path), client)
+    assert client.traced == ["m"] and set(sheet(tmp_path)) == {"a", "n", "m"}
+
+
 def test_dirty_public_phone_is_dropped_everywhere_and_the_owner_is_traced(tmp_path):
     seed(tmp_path, [owner("a", "3055550001")], [unit("a")])
     client = FakeClient(book={"a": ["3055550002"]}, dirty={"3055550001"})

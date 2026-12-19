@@ -94,10 +94,21 @@ poetry run crm-sync --dataset leads --downstream s3://vinclo-downstream --create
   teléfono verificado, dirección (edificio y ciudad), cuartos y baños; ordenada por ciudad →
   edificio → cuartos → baños. Todo lo que queda fuera va a `exports/callsheet/excluded-latest.csv`
   con su razón (sin dirección, sin cuartos/baños, sin teléfono, teléfono compartido, DNC).
-  Nashville queda fuera mientras su fuente no traiga cuartos y baños.
+- **Nashville está en pausa** (`HELD_MARKETS` en `phone_enrich/main.py`): no se paga Tracerfy ni
+  entra a la hoja hasta que se aclare el registro Do Not Call de Tennessee. Sus unidades completas
+  salen en `excluded-latest.csv` con la razón "market on hold". Para activarlo, quitarlo de ahí.
 - El token vive en SSM (`/vinclo/phone-enrich/tracerfy-token`); local: `TRACERFY_TOKEN`.
 - No es `allow_failure`: si falla, el pipeline se detiene antes de `crm-sync` y llega la alerta.
   Así HubSpot, la hoja y S3 nunca quedan con teléfonos distintos ni con números sin verificar.
+
+## Nashville
+
+- **Dueño y cuartos:** registro de permisos STR (`nashville-str-permits`). Los cuartos salen del
+  texto del permiso ("3 sleeping rooms"). Entran todos los dueños con un permiso activo "not owner
+  occupied", vivan donde vivan.
+- **Baños:** ficha del tasador del condado (`nashville-assessor`), parcela por parcela: hasta 2000
+  consultas por corrida; las fichas ya leídas se reutilizan un año. Los edificios de apartamentos
+  son una sola parcela y su ficha no dice los baños de cada unidad: quedan vacíos.
 
 ## Agregar un job
 

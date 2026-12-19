@@ -113,9 +113,14 @@ inputs = {
         }
       },
       {
-        # Lee las direcciones de DBPR.
-        name  = "Enrich-Parcels"
-        steps = { miami-dade-parcels = { task = "web-extractor", command = ["web-extractor", "--job", "miami-dade-parcels"] } }
+        name = "Enrich-Parcels"
+        steps = {
+          # Lee las direcciones de DBPR.
+          miami-dade-parcels = { task = "web-extractor", command = ["web-extractor", "--job", "miami-dade-parcels"] }
+          # Lee las parcelas de los permisos de Nashville. allow_failure: consulta una página web,
+          # no una API, y solo agrega los baños; si falla, normalize usa la última extracción buena.
+          nashville-assessor = { task = "web-extractor", command = ["web-extractor", "--job", "nashville-assessor"], allow_failure = true }
+        }
       },
       {
         # Lee los nombres de DBPR y de las parcelas. allow_failure: solo agrega la persona detrás de
