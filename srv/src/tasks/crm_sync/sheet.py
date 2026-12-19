@@ -104,19 +104,19 @@ def save_manual(storage: Storage, saved: dict[str, Cells]) -> None:
 
 
 def row_changes(sheet_id: int, grid: Grid, wanted: set[str], added: int) -> list[dict]:
-    """Requests that make room for `added` rows on top and delete the units that left."""
+    """Requests that add `added` blank rows under the first one and delete the units that left."""
     changes: list[dict] = []
     if added and grid.rows:
-        # On top, not at the end: there they take the format of the row below.
-        span = {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": 1, "endIndex": 1 + added}
-        changes.append({"insertDimension": {"range": span, "inheritFromBefore": False}})
+        # Under the first row, so the row colors and the filter grow to include them.
+        span = {"sheetId": sheet_id, "dimension": "ROWS", "startIndex": 2, "endIndex": 2 + added}
+        changes.append({"insertDimension": {"range": span, "inheritFromBefore": True}})
     elif added:
         changes.append(
             {"appendDimension": {"sheetId": sheet_id, "dimension": "ROWS", "length": added}}
         )
     for i in reversed(range(len(grid.rows))):  # bottom up, so the indexes above stay valid
         if grid.keys[i] is not None and grid.keys[i] not in wanted:
-            start = 1 + added + i
+            start = 1 + i + (added if i else 0)
             span = {
                 "sheetId": sheet_id,
                 "dimension": "ROWS",
@@ -166,7 +166,10 @@ def publish(
         client.batch_update(changes)
 
     # Every row in its place now; None leaves a cell as it is (rows added by hand).
-    layout = new + [k for k in grid.keys if k is None or k in wanted]
+    stays = [k is None or k in wanted for k in grid.keys]
+    top = 1 if stays and stays[0] else 0  # rows left above the new ones
+    kept = [k for k, stay in zip(grid.keys, stays, strict=True) if stay]
+    layout = kept[:top] + new + kept[top:]
     if layout:
         client.write(
             tab,
@@ -180,7 +183,7 @@ def publish(
         client.write(
             tab,
             {
-                f"{column_letter(i)}2": [[restored[k].get(n)] for k in new]
+                f"{column_letter(i)}{2 + top}": [[restored[k].get(n)] for k in new]
                 for n, i in grid.manual.items()
             },
             raw=True,
