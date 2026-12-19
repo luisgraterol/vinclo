@@ -95,6 +95,11 @@ class JobContext:
                     resp = self.request.get(url, params=params, timeout=timeout_ms)
                 if resp.ok:
                     return resp
+                if resp.headers.get("cf-mitigated") == "challenge":
+                    raise RuntimeError(
+                        f"{method} {url} → HTTP {resp.status}: blocked by a Cloudflare challenge; "
+                        "the site owner has to allow our requests"
+                    )
                 if resp.status < 500:
                     raise RuntimeError(f"{method} {url} → HTTP {resp.status}")
                 error: Exception = RuntimeError(f"{method} {url} → HTTP {resp.status}")

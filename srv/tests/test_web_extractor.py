@@ -1,9 +1,14 @@
 from datetime import date
+from types import SimpleNamespace
+
+import pytest
 
 from common.jsonl import read_records
 from common.storage import LocalStorage
 from conftest import FakeResponse
 from tasks.web_extractor import main as cli
+from tasks.web_extractor.base import JobContext
+from tasks.web_extractor.jobs import dbpr_fl_lodging
 from tasks.web_extractor.jobs.dbpr_fl_lodging import DbprFlLodging, decode
 from tasks.web_extractor.jobs.miami_dade_parcels import (
     MiamiDadeParcels,
@@ -47,12 +52,48 @@ def test_nashville_raises_on_arcgis_error(fake_context_factory):
         raise AssertionError("should have raised")
 
 
+def dbpr_csv(rows: int) -> str:
+    header = ",".join(sorted(dbpr_fl_lodging.REQUIRED_COLUMNS))
+    line = ",".join(["PEÑA LLC"] * len(dbpr_fl_lodging.REQUIRED_COLUMNS))
+    return "\n".join([header] + [line] * rows) + "\n"
+
+
 def test_dbpr_parses_csv(fake_context_factory):
-    csv_bytes = '"License Type Code","Licensee Name"\n"2006","PEÑA LLC"\n'.encode("cp1252")
-    ctx, _ = fake_context_factory(lambda url, params: FakeResponse(body=csv_bytes))
+    body = dbpr_csv(dbpr_fl_lodging.MIN_ROWS).encode("cp1252")
+    ctx, _ = fake_context_factory(lambda url, params: FakeResponse(body=body))
     items = list(DbprFlLodging().extract(ctx))
-    assert items[0].data == {"License Type Code": "2006", "Licensee Name": "PEÑA LLC"}
+    assert len(items) == dbpr_fl_lodging.MIN_ROWS
+    assert items[0].data["Licensee Name"] == "PEÑA LLC"
     assert items[0].source_url.endswith("hrlodge1.csv")
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("<!DOCTYPE html><title>Just a moment...</title>", "not the expected CSV"),
+        ("", "not the expected CSV"),
+        (dbpr_csv(5), "5 rows, expected at least"),
+        (dbpr_csv(5) + "cut,off", "wrong number of fields"),
+    ],
+)
+def test_dbpr_bad_file_stores_nothing(fake_context_factory, tmp_path, text, message):
+    _, factory = fake_context_factory(lambda url, params: FakeResponse(body=text.encode()))
+    with pytest.raises(RuntimeError, match=message):
+        cli.run("dbpr-fl-lodging", str(tmp_path), date(2026, 12, 19), context_factory=factory)
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]
+
+
+def test_cloudflare_challenge_is_named_and_not_retried():
+    calls = []
+
+    class Request:
+        def get(self, url, **_):
+            calls.append(url)
+            return SimpleNamespace(ok=False, status=403, headers={"cf-mitigated": "challenge"})
+
+    with pytest.raises(RuntimeError, match="Cloudflare challenge"):
+        JobContext(None, Request()).get("https://example.test/file.csv")
+    assert len(calls) == 1
 
 
 def test_decode_prefers_utf8():
