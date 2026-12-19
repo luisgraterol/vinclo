@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /** Serves a receipt photo to a signed-in admin. */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string; name: string }> }) {
-  const session = await guard(req);
+  const session = await guard(req, { raw: true });
   if (session instanceof NextResponse) return session;
   const { id, name } = await ctx.params;
   if (id.length > 40 || !RECEIPT_RE.test(name)) return NextResponse.json({ error: 'not_found' }, { status: 404 });
