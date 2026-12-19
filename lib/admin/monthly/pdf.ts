@@ -4,6 +4,7 @@
 // More than 4 stays or costs: page 1 and 2 show the first three plus a "+ N more" row, and a third page lists them all.
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { printable } from '../pdfText';
 import { DM_SANS_MEDIUM, DM_SANS_REGULAR, DM_SANS_SEMIBOLD } from '../friday/assets';
 import { calcMonthly, CREDIT_LABEL, dateLong, dateShort, usd, usdParens, type MonthlyData } from '../monthly';
 import type { Lang } from '../model';
@@ -56,6 +57,7 @@ const TEXT = {
 
 /** Shrinks a line to fit, then cuts it with an ellipsis. */
 function fit(font: PDFFont, text: string, size: number, width: number, min: number) {
+  text = printable(font, text);
   let s = size;
   while (s > min && font.widthOfTextAtSize(text, s) > width) s -= 0.2;
   if (font.widthOfTextAtSize(text, s) <= width) return { text, size: s };
@@ -66,7 +68,7 @@ function fit(font: PDFFont, text: string, size: number, width: number, min: numb
 
 /** Breaks text into at most `lines` lines; the last one is cut with an ellipsis if it still does not fit. */
 function wrap(font: PDFFont, text: string, size: number, width: number, lines: number): string[] {
-  const words = text.split(' ').filter(Boolean);
+  const words = printable(font, text).split(' ').filter(Boolean);
   const out: string[] = [];
   let line = '';
   for (let i = 0; i < words.length; i++) {
@@ -84,6 +86,7 @@ function wrap(font: PDFFont, text: string, size: number, width: number, lines: n
 
 type Align = 'left' | 'right' | 'center';
 function put(page: PDFPage, font: PDFFont, text: string, x: number, y: number, o: { size: number; color?: ReturnType<typeof rgb>; align?: Align; w?: number; min?: number }) {
+  text = printable(font, text);
   if (!text) return;
   const f = o.w ? fit(font, text, o.size, o.w, o.min ?? o.size - 1.5) : { text, size: o.size };
   const width = font.widthOfTextAtSize(f.text, f.size);
@@ -93,6 +96,7 @@ function put(page: PDFPage, font: PDFFont, text: string, x: number, y: number, o
 
 /** Letter-spaced capitals, like the template's small labels. */
 function spaced(page: PDFPage, font: PDFFont, text: string, x: number, y: number, size: number, spacing: number, color: ReturnType<typeof rgb>, rightEdge?: number) {
+  text = printable(font, text);
   const width = [...text].reduce((t, c) => t + font.widthOfTextAtSize(c, size) + spacing, -spacing);
   let cx = rightEdge !== undefined ? rightEdge - width : x;
   for (const c of text) {
@@ -159,16 +163,16 @@ export async function buildMonthlyPdf(data: MonthlyData, head: MonthlyHeader): P
   fill(p1, R.owner, head.owner, { font: fonts.regular, w: 125 });
   fill(p1, R.property, head.property, { font: fonts.regular, w: 125 });
   fill(p1, R.month, head.month, { font: fonts.regular, w: 125 });
-  money(p1, R.net, usd(c.net), true);
-  fill(p1, R.revenue, usd(c.totalPayout), { w: 92 });
+  fill(p1, R.net, usd(c.net), { white: true, w: 88 }); // left-aligned inside its tile, shrinks for big figures
+  fill(p1, R.revenue, usd(c.totalPayout), { w: 88 });
   fill(p1, R.nights, String(c.nights));
   { // "Out of N available" is printed text with the number in it
     const s = S(R.availSub);
     cover(p1, s, 2);
-    put(p1, fonts.regular, t.availSub(data.availableNights || '0'), s.x, s.y, { size: s.sz, color: col(s.fg) });
+    put(p1, fonts.regular, t.availSub(data.availableNights || '–'), s.x, s.y, { size: s.sz, color: col(s.fg) });
   }
   fill(p1, R.occupancy, c.occupancy === null ? '–' : `${(c.occupancy * 100).toFixed(1)}%`);
-  fill(p1, R.adr, usd(c.adr), { w: 92 });
+  fill(p1, R.adr, usd(c.adr), { w: 88 });
   { // the month in brief: up to three lines in the cream box
     const s = S(R.brief);
     cover(p1, s, 2);
@@ -296,7 +300,10 @@ export async function buildMonthlyPdf(data: MonthlyData, head: MonthlyHeader): P
 /** A full list of stays or costs on the continuation page, drawn in the template's own table style. Returns the next free y. */
 function continuation(page: PDFPage, p: Prepared, title: string, top: number, kind: 'stays' | 'costs', data: MonthlyData): number {
   const { fonts, t, lang } = p;
-  const PITCH = 18.5;
+  // Both lists share the page, so the row height shrinks when there are many rows (16 stays + 10 costs still fit above the footer).
+  const sections = (data.stays.length > 4 ? 1 : 0) + (data.costs.length > 4 ? 1 : 0);
+  const rowsTotal = (data.stays.length > 4 ? data.stays.length + 1 : 0) + (data.costs.length > 4 ? data.costs.length + 1 : 0);
+  const PITCH = Math.max(13, Math.min(18.5, (600 - sections * 52) / Math.max(1, rowsTotal)));
   const X0 = 43.2, X1 = 568.8;
   put(page, fonts.bold, title, X0, top - 12, { size: 11 });
   let y = top - 24;

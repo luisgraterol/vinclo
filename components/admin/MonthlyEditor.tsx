@@ -88,7 +88,8 @@ export default function MonthlyEditor({ property, owner, entries, file: saved, m
               <div className={styles.field}><label htmlFor="mo-sum">The month in brief (two or three sentences)</label>
                 <textarea id="mo-sum" className={styles.input} rows={3} maxLength={320} value={data.summary} onChange={(e) => set({ summary: e.target.value })} /></div>
               <div className={styles.field}><label htmlFor="mo-avail">Nights available this month (without the dates the owner blocked)</label>
-                {input('Available nights', data.availableNights, (v) => set({ availableNights: v }), { id: 'mo-avail', inputMode: 'numeric' })}</div>
+                {input('Available nights', data.availableNights, (v) => set({ availableNights: v }), { id: 'mo-avail', inputMode: 'numeric' })}
+                {data.availableNights === '' ? <span className={styles.muted}>Without it the report shows no occupancy.</span> : null}</div>
               <div className={styles.muted}>Coming up, a few words each</div>
               {input('Own stays blocked', data.ownBlocked, (v) => set({ ownBlocked: v }), { maxLength: 90 })}
               {input('Permit and tax dates due', data.permits, (v) => set({ permits: v }), { maxLength: 90 })}
@@ -100,12 +101,14 @@ export default function MonthlyEditor({ property, owner, entries, file: saved, m
             <div className={styles.panel} style={{ marginTop: 12 }}><div className={styles.pad}>
               <b>Stays</b> <span className={styles.muted}>one row per stay, from the Airbnb earnings report (up to {MAX_STAYS}; page 1 shows four, the rest go on page 3)</span>
               {data.stays.map((row, r) => (
-                <div key={r} style={{ display: 'grid', gridTemplateColumns: 'repeat(8, minmax(0, 1fr)) auto', gap: 6, marginTop: 6 }}>
+                <div key={r} className={styles.gridRow}>
                   {STAY_HEAD.map((h, i) => (
-                    <input key={h} aria-label={`Stay ${r + 1} ${h}`} placeholder={r === 0 ? h : ''} className={styles.input} value={row[i] ?? ''}
-                      type={i < 2 ? 'date' : 'number'} step={i === 2 ? '1' : '0.01'} min={i === 6 ? undefined : '0'} onChange={(e) => setCell('stays', r, i, e.target.value)} />
+                    <label key={h} className={styles.cell}>{h}
+                      <input aria-label={`Stay ${r + 1} ${h}`} className={styles.input} value={row[i] ?? ''}
+                        type={i < 2 ? 'date' : 'number'} step={i === 2 ? '1' : '0.01'} min={i === 6 ? undefined : '0'} onChange={(e) => setCell('stays', r, i, e.target.value)} />
+                    </label>
                   ))}
-                  <button type="button" className={styles.btn} aria-label={`Remove stay ${r + 1}`} onClick={() => dropRow('stays', r)}>×</button>
+                  <button type="button" className={styles.btn} aria-label={`Remove stay ${r + 1}`} onClick={() => dropRow('stays', r)}>Remove</button>
                 </div>
               ))}
               {data.stays.length < MAX_STAYS ? <div style={{ marginTop: 8 }}><button type="button" className={styles.btn} onClick={() => addRow('stays')}>Add a stay</button></div> : null}
@@ -114,13 +117,13 @@ export default function MonthlyEditor({ property, owner, entries, file: saved, m
             <div className={styles.panel} style={{ marginTop: 12 }}><div className={styles.pad}>
               <b>Operating costs we covered</b> <span className={styles.muted}>taken from the log for {monthLabel(month, 'en')}; at cost, up to {MAX_COSTS}</span>
               {data.costs.map((row, r) => (
-                <div key={r} style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 2fr 0.8fr 1fr auto', gap: 6, marginTop: 6 }}>
-                  <input aria-label={`Cost ${r + 1} date`} type="date" className={styles.input} value={row[0] ?? ''} onChange={(e) => setCell('costs', r, 0, e.target.value)} />
-                  <input aria-label={`Cost ${r + 1} category`} placeholder={r === 0 ? 'Category' : ''} className={styles.input} maxLength={40} value={row[1] ?? ''} onChange={(e) => setCell('costs', r, 1, e.target.value)} />
-                  <input aria-label={`Cost ${r + 1} what it was`} placeholder={r === 0 ? 'What it was' : ''} className={styles.input} maxLength={60} value={row[2] ?? ''} onChange={(e) => setCell('costs', r, 2, e.target.value)} />
-                  <input aria-label={`Cost ${r + 1} amount`} placeholder={r === 0 ? 'Amount' : ''} type="number" min="0" step="0.01" className={styles.input} value={row[3] ?? ''} onChange={(e) => setCell('costs', r, 3, e.target.value)} />
-                  <select aria-label={`Cost ${r + 1} receipt`} className={styles.input} value={row[4] ?? 'None'} onChange={(e) => setCell('costs', r, 4, e.target.value)}><option>Attached</option><option>None</option></select>
-                  <button type="button" className={styles.btn} aria-label={`Remove cost ${r + 1}`} onClick={() => dropRow('costs', r)}>×</button>
+                <div key={r} className={styles.gridRow}>
+                  <label className={styles.cell}>Date<input aria-label={`Cost ${r + 1} date`} type="date" className={styles.input} value={row[0] ?? ''} onChange={(e) => setCell('costs', r, 0, e.target.value)} /></label>
+                  <label className={styles.cell}>Category<input aria-label={`Cost ${r + 1} category`} className={styles.input} maxLength={40} value={row[1] ?? ''} onChange={(e) => setCell('costs', r, 1, e.target.value)} /></label>
+                  <label className={styles.cell}>What it was<input aria-label={`Cost ${r + 1} what it was`} className={styles.input} maxLength={60} value={row[2] ?? ''} onChange={(e) => setCell('costs', r, 2, e.target.value)} /></label>
+                  <label className={styles.cell}>Amount<input aria-label={`Cost ${r + 1} amount`} type="number" min="0" step="0.01" className={styles.input} value={row[3] ?? ''} onChange={(e) => setCell('costs', r, 3, e.target.value)} /></label>
+                  <label className={styles.cell}>Receipt<select aria-label={`Cost ${r + 1} receipt`} className={styles.input} value={row[4] ?? 'None'} onChange={(e) => setCell('costs', r, 4, e.target.value)}><option>Attached</option><option>None</option></select></label>
+                  <button type="button" className={styles.btn} aria-label={`Remove cost ${r + 1}`} onClick={() => dropRow('costs', r)}>Remove</button>
                 </div>
               ))}
               {data.costs.length < MAX_COSTS ? <div style={{ marginTop: 8 }}><button type="button" className={styles.btn} onClick={() => addRow('costs')}>Add a cost</button></div> : null}
