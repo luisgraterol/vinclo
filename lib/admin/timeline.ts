@@ -26,7 +26,7 @@ export function timelineEvents(input: { onboarding?: Onboarding | null; fridays:
   const out: TimelineEvent[] = [];
   for (const m of MILESTONES) {
     const date = input.onboarding?.milestones[m.key];
-    if (date && m.key === 'live') out.push({ id: `ms-${m.key}`, date, kind: 'milestone', title: m.key === 'live' ? 'Went live' : m.label, detail: m.key === 'live' ? 'Listing published and bookable' : '' });
+    if (date && m.key === 'live') out.push({ id: `ms-${m.key}`, date, kind: 'milestone', title: 'Went live', detail: 'Listing published and bookable' });
   }
   for (const f of input.fridays) {
     if (f.status === 'draft') continue;
