@@ -18,7 +18,7 @@ function Group({ g, address, onToggle }: { g: RoutineGroup; address: Map<string,
   const title = (
     <>
       <span className={styles.rgtitle}><b>{g.title}</b><span className={styles.sub}>{periodLabel(g.period)}</span></span>
-      {g.portfolio ? null : <span className={styles.rgprog}>{g.doneCount} of {g.total} properties</span>}
+      {g.portfolio ? null : <span className={styles.rgprog}>{g.doneCount} of {g.total} {g.total === 1 ? 'property' : 'properties'}</span>}
     </>
   );
   if (g.portfolio) {
