@@ -17,11 +17,15 @@ from __future__ import annotations
 import io
 import logging
 import os
+import socket
+import subprocess
 import tempfile
+import time
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import BinaryIO
 
 from common.entities import entity_key, looks_like_entity
 from tasks.web_extractor.base import Item, JobContext
@@ -34,6 +38,13 @@ SFTP_PORT = int(os.environ.get("SUNBIZ_SFTP_PORT", "22"))
 SFTP_USER = os.environ.get("SUNBIZ_SFTP_USER", "Public")
 SFTP_PASSWORD = os.environ.get("SUNBIZ_SFTP_PASSWORD", "PubAccess1845!")
 SFTP_PATH = os.environ.get("SUNBIZ_SFTP_PATH", "doc/quarterly/cor/cordata.zip")
+
+# By default paramiko requests the whole file at once; on this 1.8 GB file the server answers
+# "insufficient resources" or drops the connection.
+MAX_PENDING_READS = 64
+DOWNLOAD_ATTEMPTS = 5
+STALL_TIMEOUT_S = 120  # without it, a silent server hangs the task for hours
+RETRY_WAIT_S = 30
 
 RECORD_LENGTH = 1440
 LLC_TYPES = {"FLAL", "FORL"}  # Florida LLC, Foreign LLC
@@ -103,6 +114,19 @@ def target_names(ctx: JobContext) -> set[str]:
     return wanted
 
 
+@contextmanager
+def open_member(zip_path: Path, member: str) -> Iterator[BinaryIO]:
+    """Stream one zip member through `unzip`.
+
+    The state compresses the file with Deflate64, which Python's `zipfile` cannot read.
+    """
+    with subprocess.Popen(["unzip", "-p", str(zip_path), member], stdout=subprocess.PIPE) as proc:
+        yield proc.stdout
+    # Only reached when the member was read to the end; `unzip` checks its CRC.
+    if proc.returncode:
+        raise RuntimeError(f"unzip {member} exited with code {proc.returncode}")
+
+
 def iter_records(zip_path: Path) -> Iterator[str]:
     """Yield fixed-width records from the zip on disk, tolerating optional line breaks.
 
@@ -111,7 +135,7 @@ def iter_records(zip_path: Path) -> Iterator[str]:
     """
     with zipfile.ZipFile(zip_path) as archive:
         for member in archive.namelist():
-            with archive.open(member) as handle:
+            with open_member(zip_path, member) as handle:
                 text = io.TextIOWrapper(handle, encoding="latin-1", newline="")
                 buffer = ""
                 for line in text:
@@ -127,21 +151,41 @@ def iter_records(zip_path: Path) -> Iterator[str]:
                             buffer = buffer[RECORD_LENGTH:]
 
 
+def fetch(path: str, dest: str) -> None:
+    """One download attempt over a fresh connection."""
+    import paramiko  # imported lazily so the rest of the package has no hard dep
+
+    # Every wait has a limit: paramiko has none for reads, and an hour for opening a channel.
+    sock = socket.create_connection((SFTP_HOST, SFTP_PORT), timeout=STALL_TIMEOUT_S)
+    transport = paramiko.Transport(sock)
+    try:
+        transport.connect(username=SFTP_USER, password=SFTP_PASSWORD)
+        channel = transport.open_session(timeout=STALL_TIMEOUT_S)
+        channel.settimeout(STALL_TIMEOUT_S)
+        channel.invoke_subsystem("sftp")
+        sftp = paramiko.SFTPClient(channel)
+        sftp.get(path, dest, max_concurrent_prefetch_requests=MAX_PENDING_READS)
+    finally:
+        transport.close()
+
+
 @contextmanager
 def download(path: str) -> Iterator[Path]:
     """Download the SFTP file to a temp path on disk; delete it on exit."""
-    import paramiko  # imported lazily so the rest of the package has no hard dep
-
-    transport = paramiko.Transport((SFTP_HOST, SFTP_PORT))
-    transport.connect(username=SFTP_USER, password=SFTP_PASSWORD)
     fd, tmp_name = tempfile.mkstemp(suffix=".zip")
     os.close(fd)
     try:
-        sftp = paramiko.SFTPClient.from_transport(transport)
-        sftp.get(path, tmp_name)
+        for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+            try:
+                fetch(path, tmp_name)
+                break
+            except Exception as exc:  # paramiko raises SSHException, OSError and EOFError
+                if attempt == DOWNLOAD_ATTEMPTS:
+                    raise
+                log.warning("download %d/%d failed: %r", attempt, DOWNLOAD_ATTEMPTS, exc)
+                time.sleep(RETRY_WAIT_S)
         yield Path(tmp_name)
     finally:
-        transport.close()
         Path(tmp_name).unlink(missing_ok=True)
 
 

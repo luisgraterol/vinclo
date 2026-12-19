@@ -115,9 +115,10 @@ inputs = {
         steps = { miami-dade-parcels = { task = "web-extractor", command = ["web-extractor", "--job", "miami-dade-parcels"] } }
       },
       {
-        # Lee los nombres de DBPR y de las parcelas.
+        # Lee los nombres de DBPR y de las parcelas. allow_failure: solo agrega la persona detrás de
+        # cada LLC y el archivo es trimestral; si falla, normalize usa la última extracción buena.
         name  = "Enrich-Officers"
-        steps = { sunbiz-fl = { task = "web-extractor", command = ["web-extractor", "--job", "sunbiz-fl"] } }
+        steps = { sunbiz-fl = { task = "web-extractor", command = ["web-extractor", "--job", "sunbiz-fl"], allow_failure = true } }
       },
       {
         name = "Normalize"

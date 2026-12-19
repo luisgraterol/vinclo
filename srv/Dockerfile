@@ -11,9 +11,9 @@ ENV PYTHONUNBUFFERED=1 \
     PATH=/opt/venv/bin:$PATH
 
 # Poetry vive en su propio venv; las dependencias de la app en /opt/venv.
-# La imagen base no trae el módulo venv (python3.12-venv).
+# La imagen base no trae el módulo venv (python3.12-venv). unzip: sunbiz-fl (zip Deflate64).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3.12-venv \
+    && apt-get install -y --no-install-recommends python3.12-venv unzip \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/poetry \
     && /opt/poetry/bin/pip install "poetry==${POETRY_VERSION}" \

@@ -1,3 +1,8 @@
+import base64
+
+import pytest
+
+from tasks.web_extractor.jobs import sunbiz_fl
 from tasks.web_extractor.jobs.sunbiz_fl import RECORD_LENGTH, parse_record
 
 
@@ -33,3 +38,58 @@ def test_parse_record_skips_inactive():
 
 def test_parse_record_skips_non_llc():
     assert parse_record(make_record(etype="DOMP")) is None
+
+
+def failing_fetch(monkeypatch, failures):
+    """`fetch` that breaks `failures` times and then writes the file; returns the paths it got."""
+    calls = []
+
+    def fetch(path, dest):
+        calls.append(dest)
+        if len(calls) <= failures:
+            raise OSError("There are insufficient resources to complete the request.")
+        with open(dest, "wb") as fh:
+            fh.write(b"zip")
+
+    monkeypatch.setattr(sunbiz_fl, "fetch", fetch)
+    monkeypatch.setattr(sunbiz_fl.time, "sleep", lambda _: None)
+    return calls
+
+
+def test_download_retries_and_cleans_up(monkeypatch):
+    calls = failing_fetch(monkeypatch, 2)
+    with sunbiz_fl.download("x") as path:
+        assert path.read_bytes() == b"zip"
+    assert len(calls) == 3 and not path.exists()
+
+
+def test_download_gives_up_after_the_last_attempt(monkeypatch):
+    calls = failing_fetch(monkeypatch, 99)
+    with pytest.raises(OSError), sunbiz_fl.download("x"):
+        pass
+    assert len(calls) == sunbiz_fl.DOWNLOAD_ATTEMPTS
+
+
+# One member with the records "SUN 0 LLC" to "SUN 2 LLC", compressed with Deflate64 like the
+# state's file. Python cannot write that method, so the zip is stored here.
+DEFLATE64_ZIP = base64.b64decode(
+    "UEsDBBQAAAAJAAGTkl1521VvfwAAAOQQAAAMAAAAY29yZGF0YTAudHh07cHLDYQwDEDBOxI9vBI224EF5INsRyKk/1"
+    "b2uNxyRsoM/LXufFDdeCeJKso8DmDpMvZ6cNbsDAVMitNuJrKAdeGhdSeguvFOElWUeRzA0mXs9eCs2RkKmBSn3Uxk"
+    "AevCQ+vOF9WNd5KooszjAJYuY68HZ83OUMCkOO1mIgv4AVBLAQIUAxQAAAAJAAGTkl1521VvfwAAAOQQAAAMAAAAAA"
+    "AAAAAAAACAAQAAAABjb3JkYXRhMC50eHRQSwUGAAAAAAEAAQA6AAAAqQAAAAAA"
+)
+
+
+def test_iter_records_reads_deflate64(tmp_path):
+    path = tmp_path / "cor.zip"
+    path.write_bytes(DEFLATE64_ZIP)
+    expected = [make_record(name=f"SUN {i} LLC") for i in range(3)]
+    assert list(sunbiz_fl.iter_records(path)) == expected
+
+
+def test_iter_records_rejects_corrupt_data(tmp_path):
+    path = tmp_path / "cor.zip"
+    at = DEFLATE64_ZIP.index(b"cordata0.txt") + 20  # inside the compressed data
+    path.write_bytes(DEFLATE64_ZIP[:at] + b"\xff\xff" + DEFLATE64_ZIP[at + 2 :])
+    with pytest.raises(RuntimeError, match="unzip"):
+        list(sunbiz_fl.iter_records(path))
