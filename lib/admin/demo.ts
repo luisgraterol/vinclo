@@ -2,6 +2,7 @@
 // today so the clocks always look alive. The pages read these instead of DynamoDB while the demo cookie is on,
 // and actions run in the browser only (applyOp is pure), so nothing here can reach real data or real reports.
 import { newEntry, type Entry } from './entries';
+import { emptyFriday, newFriday, weekStartOf, applyFridayStatus, type FridayFile } from './friday';
 import { routinesFor } from './routines';
 import type { Owner, Property } from './model';
 import { MILESTONES, PHASES, fromDay, toDay, type MilestoneKey, type Onboarding } from './onboarding';
@@ -83,4 +84,33 @@ export function demoData(today: string, now = new Date()): { owners: Owner[]; pr
   const open = (k: string, pid?: string) => k === 'sendFriday' || (k === 'prepFriday' && pid === 'demo-7') || ((k === 'monthlyReport' || k === 'invoice') && pid === 'demo-7') || (k === 'pricing' && pid === 'demo-6') || (k === 'propertyFile' && pid === 'demo-6');
   const routineDone = routinesFor({ today, live, done: new Set() }).filter((i) => !open(i.key, i.propertyId)).map((i) => i.id);
   return { owners, properties, onboardings, entries, routineDone };
+}
+
+/** Sample Friday Files for the week: one complete and ready to send, one still a draft. Dates follow the week asked for. */
+export function demoFridays(weekEnd: string): FridayFile[] {
+  const d = (n: number) => fromDay(toDay(weekStartOf(weekEnd)) + n);
+  const full = emptyFriday();
+  Object.assign(full, {
+    summary: 'Two stays, two clean turnovers, one AC fix before it became a complaint. Rates raised for the weekend.',
+    noDecision: false,
+    decisions: '1. Replace the bedroom curtain, $64 at cost (above your limit).',
+    replyBy: d(10),
+    messages: '41',
+    booked: { n30: '19', of30: '30', n60: '27', of60: '60', blocked: '4' },
+    response: { guestsDay: ['97%', '95%'], guestsNight: ['100%', '100%'], owner: ['100%', '100%'] },
+    weekAhead: ['Two check-ins on the weekend', 'Pest control, Tuesday at 10am', 'Beach chairs delivered and listed'],
+    datesToKnow: ['City STR registration renewal, Nov 15', 'HOA guest registration renewal, Nov 1', 'Peak season booking window open now'],
+  });
+  full.tables = {
+    stays: [['Daniel R.', d(0), d(2), '2', '4', 'Arrived late, self check-in worked fine'], ['Mariana G.', d(2), d(5), '3', '2', 'Asked for early check-in, granted at 1pm'], ['Kevin T.', d(5), d(8), '3', '3', 'In house now']],
+    turnovers: [['' + d(2), 'Cleaner', 'Yes, 2:40pm', 'Passed', '12 photos'], ['' + d(5), 'Cleaner', 'Yes, 3:05pm', 'Issue found, fixed', '14 photos']],
+    repairs: [[d(3), 'Bedroom AC not cooling', 'Filter replaced, coil cleaned', 'HVAC', '95', 'Attached'], [d(5), 'Stain on sofa cushion', 'Cushion cover cleaned same day', 'Cleaner', '0', 'None'], [d(5), 'Restock', 'Coffee pods, dish soap, trash bags', 'Vinclo', '38.4', 'Attached']],
+    pricing: [['Weekend base rate up 9%', 'Fri to Sun', 'Two concerts nearby, comp set filling fast'], ['Minimum stay 3 to 2 nights', 'Next 2 weeks', 'Fill weekday gaps between bookings'], ['Last-minute discount 10%', 'Next 3 days', 'Three open nights inside the 5-day window']],
+    issues: [['Wi-Fi dropped Saturday 10pm', 'Guided router restart by chat in 8 min', 'Guest back online, 5-star review'], ['Guest asked to bring a dog', 'Declined per your no-pets rule', 'Guest kept the booking']],
+    reviews: [[d(3), '5', 'Spotless, easy check-in', 'None needed'], [d(6), '4', 'Bedroom warm first night', 'AC serviced']],
+    requests: [['Block Nov 21 to Nov 24 for family', d(6), 'Done, same day'], ['Add beach chairs to amenities', d(6), 'Approved, arriving soon']],
+  };
+  const ready = applyFridayStatus(newFriday('demo-6', weekEnd, full, 'demo'), 'ready');
+  const draft = newFriday('demo-7', weekEnd, { ...emptyFriday(), summary: 'Quiet week, one guest damage claim in progress.', noDecision: true }, 'demo');
+  return [ready, draft];
 }
