@@ -121,11 +121,11 @@ export async function createEntry(propertyId: string, input: NewEntry, by: strin
   return entry;
 }
 
-export async function updateEntry(propertyId: string, id: string, op: EntryOp): Promise<Entry | null> {
+export async function updateEntry(propertyId: string, id: string, op: EntryOp, receipt?: string): Promise<Entry | null> {
   const sk = `${propertyId}#${id}`;
   const current = await get<Entry>(ENTRY, sk);
   if (!current) return null;
-  const next = { ...applyEntryOp(current, op), version: current.version + 1 };
+  const next = { ...applyEntryOp(current, op, receipt), version: current.version + 1 };
   await dynamo().send(
     new PutCommand({
       TableName: TABLE,

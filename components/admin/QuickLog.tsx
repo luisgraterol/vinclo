@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { ENTRY_TYPES, type Entry, type EntryType } from '@/lib/admin/entries';
+import { ENTRY_TYPES, takesReceipt, type Entry, type EntryType } from '@/lib/admin/entries';
 import { addEntry } from '@/lib/admin/entryClient';
+import { uploadReceipt } from '@/lib/admin/receiptClient';
 import styles from './Ops.module.css';
 
 export interface PropOption { id: string; label: string }
@@ -15,6 +16,8 @@ export default function QuickLog({ options, propertyId, today, demo, onAdded }: 
   const [date, setDate] = useState(today);
   const [amount, setAmount] = useState('');
   const [approved, setApproved] = useState(false);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoKey, setPhotoKey] = useState(0); // remounts the file input to clear it
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const money = type === 'expense' || type === 'repair' || type === 'incident';
@@ -25,9 +28,10 @@ export default function QuickLog({ options, propertyId, today, demo, onAdded }: 
     setBusy(true);
     setError('');
     try {
-      const entry = await addEntry(demo, pid, { type, date, text, amount: amount === '' ? undefined : Number(amount), ownerApproved: type === 'expense' ? approved : undefined });
+      const receipt = photo && takesReceipt(type) ? await uploadReceipt(demo, pid, photo) : undefined;
+      const entry = await addEntry(demo, pid, { type, date, text, amount: amount === '' ? undefined : Number(amount), ownerApproved: type === 'expense' ? approved : undefined, receipt });
       onAdded(entry);
-      setText(''); setAmount(''); setApproved(false); setDate(today);
+      setText(''); setAmount(''); setApproved(false); setDate(today); setPhoto(null); setPhotoKey((k) => k + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save.');
     }
@@ -51,6 +55,10 @@ export default function QuickLog({ options, propertyId, today, demo, onAdded }: 
       <div className={styles.field}><label htmlFor="ql-date">Date</label><input id="ql-date" type="date" className={styles.input} value={date} max={today} onChange={(e) => setDate(e.target.value)} required /></div>
       {money ? <div className={styles.field}><label htmlFor="ql-amount">{type === 'expense' ? 'Amount (USD)' : 'Cost (USD, if known)'}</label><input id="ql-amount" type="number" min="0" step="0.01" inputMode="decimal" className={styles.input} value={amount} onChange={(e) => setAmount(e.target.value)} required={type === 'expense'} /></div> : null}
       {type === 'expense' ? <label className={`${styles.opt} ${styles.full}`}><input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} /><span><b>Owner approved it</b><span>Needed when the amount is above the property&apos;s approval limit</span></span></label> : null}
+      {takesReceipt(type) ? (
+        <div className={`${styles.field} ${styles.full}`}><label htmlFor="ql-photo">Receipt photo (optional)</label>
+          <input key={photoKey} id="ql-photo" type="file" accept="image/*" className={styles.input} onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></div>
+      ) : null}
       <div className={styles.actions} style={{ marginTop: 0, paddingTop: 14 }}>
         {error ? <span className={styles.err} role="alert">{error}</span> : null}
         <button className={`${styles.btn} ${styles.primary}`} disabled={busy}>{busy ? 'Saving…' : 'Add to the log'}</button>

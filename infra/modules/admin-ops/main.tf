@@ -32,4 +32,17 @@ data "aws_iam_policy_document" "web_rw" {
     actions   = ["dynamodb:Query", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
     resources = [aws_dynamodb_table.ops.arn]
   }
+
+  statement {
+    sid       = "ReadWriteReceipts"
+    actions   = ["s3:PutObject", "s3:GetObject"]
+    resources = ["${module.receipts.bucket_arn}/receipts/*"]
+  }
+}
+
+# --- Fotos de recibos de gastos ---
+# Bucket privado (cifrado, versionado, sin acceso público). El sitio solo sube y lee bajo receipts/: no puede borrar ni listar.
+module "receipts" {
+  source = "../s3-bucket"
+  name   = "vinclo-ops-receipts"
 }

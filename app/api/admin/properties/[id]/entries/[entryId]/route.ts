@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { EntryError } from '@/lib/admin/entries';
+import { RECEIPT_RE } from '@/lib/admin/receiptFile';
 import { guard } from '@/lib/admin/guard';
 import { updateEntry } from '@/lib/admin/ops';
 
@@ -9,11 +10,12 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   const session = await guard(req, { blockInDemo: true });
   if (session instanceof NextResponse) return session;
   const { id, entryId } = await ctx.params;
-  const body = (await req.json().catch(() => null)) as { op?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { op?: unknown; receipt?: unknown } | null;
   const op = body?.op;
-  if ((op !== 'resolve' && op !== 'reopen' && op !== 'claim') || id.length > 40 || entryId.length > 40) return NextResponse.json({ error: 'bad_request' }, { status: 400 });
+  const receipt = typeof body?.receipt === 'string' ? body.receipt : undefined;
+  if ((op !== 'resolve' && op !== 'reopen' && op !== 'claim' && op !== 'receipt') || id.length > 40 || entryId.length > 40 || (op === 'receipt' && !(receipt && RECEIPT_RE.test(receipt)))) return NextResponse.json({ error: 'bad_request' }, { status: 400 });
   try {
-    const entry = await updateEntry(id, entryId, op);
+    const entry = await updateEntry(id, entryId, op, receipt);
     if (!entry) return NextResponse.json({ error: 'not_found' }, { status: 404 });
     return NextResponse.json({ entry });
   } catch (err) {

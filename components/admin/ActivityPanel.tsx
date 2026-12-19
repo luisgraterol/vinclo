@@ -1,9 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { ENTRY_TYPES, claimHoursLeft, claimLimit, money, overLimit, type Entry } from '@/lib/admin/entries';
+import { ENTRY_TYPES, claimHoursLeft, claimLimit, money, overLimit, takesReceipt, type Entry } from '@/lib/admin/entries';
 import { changeEntry } from '@/lib/admin/entryClient';
 import type { Property } from '@/lib/admin/model';
+import { uploadReceipt } from '@/lib/admin/receiptClient';
+import { receiptUrl } from '@/lib/admin/receiptFile';
 import QuickLog from './QuickLog';
 import styles from './Ops.module.css';
 
@@ -17,6 +19,16 @@ export default function ActivityPanel({ property, initial, today, demo }: { prop
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   const now = new Date();
+
+  async function attach(e: Entry, file: File | undefined) {
+    if (!file) return;
+    setError('');
+    try {
+      const name = await uploadReceipt(demo, property.id, file);
+      const next = await changeEntry(demo, e, 'receipt', name);
+      setEntries((list) => list.map((x) => (x.id === e.id ? next : x)));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not save.'); }
+  }
 
   async function act(e: Entry, op: 'resolve' | 'reopen' | 'claim') {
     setError('');
@@ -41,12 +53,15 @@ export default function ActivityPanel({ property, initial, today, demo }: { prop
                   <span className={styles.entryHead}><i className={`${styles.chip} ${e.status === 'open' ? styles.chipOpen : ''}`}>{label(e.type)}</i>
                     {e.amount !== undefined ? <b className={styles.name}>{money(e.amount)}</b> : null}
                     {overLimit(e, property) ? <i className={`${styles.pill} ${styles.warn}`}>Needs owner approval</i> : null}
-                    {e.type === 'expense' && e.ownerApproved ? <i className={styles.chip}>Owner approved</i> : null}</span>
+                    {e.type === 'expense' && e.ownerApproved ? <i className={styles.chip}>Owner approved</i> : null}
+                    {takesReceipt(e.type) && e.receipt ? (e.receipt === 'demo' ? <i className={styles.chip}>Receipt (sample)</i> : <a className={styles.rowlink} href={receiptUrl(property.id, e.receipt)} target="_blank" rel="noopener noreferrer">Receipt</a>) : null}
+                    {e.type === 'expense' && !e.receipt ? <i className={styles.chip}>No receipt</i> : null}</span>
                   <span className={styles.entryText}>{e.text}</span>
                   {e.type === 'incident' && e.status === 'open' ? <span className={styles.sub}>{e.claimOpened ? `Claim open. Window closes ${short(claimLimit(e))}.` : left !== undefined && left < 0 ? `Claim not opened, ${-left} h late` : `Open the claim within ${left} h`}</span> : null}
                 </span>
                 <span className={styles.entryAside}>
                   <span className={styles.when}>{short(e.date)}</span>
+                  {takesReceipt(e.type) && !e.receipt ? <label className={styles.btn}>Add receipt<input type="file" accept="image/*" hidden onChange={(ev) => { void attach(e, ev.target.files?.[0]); ev.target.value = ''; }} /></label> : null}
                   {e.type === 'incident' && e.status === 'open' && !e.claimOpened ? <button type="button" className={styles.btn} onClick={() => act(e, 'claim')}>Claim opened</button> : null}
                   {ENTRY_TYPES.find((t) => t.key === e.type)!.open ? <button type="button" className={styles.btn} onClick={() => act(e, e.status === 'open' ? 'resolve' : 'reopen')}>{e.status === 'open' ? 'Mark done' : 'Reopen'}</button> : null}
                 </span>
