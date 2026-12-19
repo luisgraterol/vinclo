@@ -17,8 +17,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (bytes.length > MAX_RECEIPT_BYTES) return NextResponse.json({ error: 'too_large' }, { status: 413 });
   if (!isJpeg(bytes)) return NextResponse.json({ error: 'bad_image' }, { status: 400 });
   try {
-    if (!(await getProperty(id))) return NextResponse.json({ error: 'not_found' }, { status: 404 });
-    return NextResponse.json({ receipt: await putReceipt(id, bytes) }, { status: 201 });
+    const property = await getProperty(id);
+    if (!property) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+    return NextResponse.json({ receipt: await putReceipt(property.ownerId, id, bytes) }, { status: 201 });
   } catch (err) {
     console.error('[admin] upload receipt failed', err instanceof Error ? err.name : 'unknown');
     return NextResponse.json({ error: 'upstream' }, { status: 502 });

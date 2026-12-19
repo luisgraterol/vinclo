@@ -327,7 +327,7 @@ describe('receipts', () => {
     expect(RECEIPT_RE.test(name)).toBe(true);
     expect(RECEIPT_RE.test('A'.repeat(32) + '.jpg')).toBe(false);
     expect(RECEIPT_RE.test(name + '/../x')).toBe(false);
-    expect(receiptKey('p1', name)).toBe(`receipts/p1/${name}`);
+    expect(receiptKey('o1', 'p1', name)).toBe(`receipts/o1/p1/${name}`);
     expect(isJpeg(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(true);
     expect(isJpeg(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe(false);
   });
