@@ -7,3 +7,8 @@ output "web_rw_policy_json" {
   description = "Política IAM para que el sitio (Vercel) lea y escriba la tabla de operaciones."
   value       = data.aws_iam_policy_document.web_rw.json
 }
+
+output "receipts_bucket" {
+  description = "Bucket privado de las fotos de recibos."
+  value       = module.receipts.bucket_name
+}

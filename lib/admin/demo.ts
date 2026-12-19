@@ -68,7 +68,7 @@ export function demoData(today: string, now = new Date()): { owners: Owner[]; pr
   const entries: Entry[] = [
     e('demo-e1', 'demo-6', 3, { type: 'turnover', date: ago(3), text: 'Checkout clean and inspection. Two towels replaced.' }),
     e('demo-e2', 'demo-6', 8, { type: 'turnover', date: ago(8), text: 'Checkout clean. No issues.' }),
-    e('demo-e3', 'demo-6', 5, { type: 'expense', date: ago(5), text: 'Cleaning supplies and bulbs', amount: 85 }),
+    e('demo-e3', 'demo-6', 5, { type: 'expense', date: ago(5), text: 'Cleaning supplies and bulbs', amount: 85, receipt: 'demo' }),
     e('demo-e4', 'demo-6', 1, { type: 'expense', date: ago(1), text: 'Replace the dishwasher', amount: 620, ownerApproved: false }),
     e('demo-e5', 'demo-6', 2, { type: 'request', date: ago(2), text: 'Owner wants to block Dec 24 to 27 for family' }),
     e('demo-e6', 'demo-6', 4, { type: 'repair', date: ago(4), text: 'Balcony door lock sticks', amount: 60 }),

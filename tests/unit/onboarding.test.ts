@@ -4,6 +4,7 @@ import { addressLine, bedBathLine, newOwner, newProperty } from '@/lib/admin/mod
 import { parseEdit, parseNewProperty } from '@/lib/admin/parse';
 import { applyEntryOp, claimHoursLeft, newEntry, overLimit, parseEntry, todayItems } from '@/lib/admin/entries';
 import { hasFilter, parseFilter, propertyMatches } from '@/lib/admin/filter';
+import { RECEIPT_RE, isJpeg, receiptKey } from '@/lib/admin/receiptFile';
 import { groupRoutines, routineId, routinesFor, ROUTINES } from '@/lib/admin/routines';
 import { phoneDigits } from '@/lib/admin/phone';
 import { messagesFor } from '@/lib/admin/onboardingMessages';
@@ -299,5 +300,35 @@ describe('routines', () => {
     expect(propertyMatches(nash, { owner: 'o2', market: 'nashville' })).toBe(true);
     expect(parseFilter({ market: 'mars', owner: 'zz', property: 'p2' }, [owner], [miami, nash])).toEqual({ property: 'p2' });
     expect(hasFilter({})).toBe(false);
+  });
+});
+
+describe('receipts', () => {
+  const name = 'a'.repeat(32) + '.jpg';
+  const body = { type: 'expense', date: '2026-12-18', text: 'Dishwasher', amount: 620 };
+
+  it('accepts a receipt name on expenses and repairs only', () => {
+    expect(parseEntry({ ...body, receipt: name }, '2026-12-18')).toMatchObject({ ok: true, value: { receipt: name } });
+    expect(parseEntry({ ...body, type: 'repair', receipt: name }, '2026-12-18').ok).toBe(true);
+    expect(parseEntry({ ...body, type: 'note', receipt: name }, '2026-12-18')).toEqual({ ok: false, error: 'receipt' });
+    expect(parseEntry({ ...body, receipt: '../../etc/passwd' }, '2026-12-18')).toEqual({ ok: false, error: 'receipt' });
+    expect(parseEntry(body, '2026-12-18')).toMatchObject({ ok: true, value: { receipt: undefined } });
+  });
+
+  it('attaches a receipt later, only to entries that take one', () => {
+    const e = newEntry({ type: 'expense', date: '2026-12-18', text: 'x', amount: 5 }, 'p1', 'e1', 'me');
+    expect(applyEntryOp(e, 'receipt', name).receipt).toBe(name);
+    expect(() => applyEntryOp(e, 'receipt')).toThrow();
+    const note = newEntry({ type: 'note', date: '2026-12-18', text: 'x' }, 'p1', 'e2', 'me');
+    expect(() => applyEntryOp(note, 'receipt', name)).toThrow();
+  });
+
+  it('checks file names, keys and JPEG headers', () => {
+    expect(RECEIPT_RE.test(name)).toBe(true);
+    expect(RECEIPT_RE.test('A'.repeat(32) + '.jpg')).toBe(false);
+    expect(RECEIPT_RE.test(name + '/../x')).toBe(false);
+    expect(receiptKey('o1', 'p1', name)).toBe(`receipts/o1/p1/${name}`);
+    expect(isJpeg(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(true);
+    expect(isJpeg(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBe(false);
   });
 });

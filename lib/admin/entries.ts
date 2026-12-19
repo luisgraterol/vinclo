@@ -1,6 +1,7 @@
 // Operations log ("registro"): what happens at each property day to day. Pure functions, no I/O.
 // Also builds the Today list: the few things that need a person, most urgent first.
 import type { Property } from './model';
+import { RECEIPT_RE } from './receiptFile';
 import { clock, nextStep, openPause, toDay, fromDay, type Onboarding } from './onboarding';
 
 export const ENTRY_TYPES = [
@@ -22,14 +23,17 @@ export interface Entry {
   amount?: number; // USD: expenses and repairs
   ownerApproved?: boolean; // expenses above the approval limit need this
   claimOpened?: boolean; // incidents: the Airbnb claim is open
+  receipt?: string; // expenses and repairs: file name of the receipt photo ('demo' in demo mode)
   status: 'open' | 'done';
   createdAt: string; // ISO
   by: string;
   version: number;
 }
 
-export type NewEntry = Pick<Entry, 'type' | 'date' | 'text' | 'amount' | 'ownerApproved'>;
-export type EntryOp = 'resolve' | 'reopen' | 'claim';
+export type NewEntry = Pick<Entry, 'type' | 'date' | 'text' | 'amount' | 'ownerApproved' | 'receipt'>;
+export type EntryOp = 'resolve' | 'reopen' | 'claim' | 'receipt';
+/** Entries that can carry a receipt: what costs money. */
+export const takesReceipt = (type: EntryType) => type === 'expense' || type === 'repair';
 
 export class EntryError extends Error {}
 
@@ -53,7 +57,12 @@ export function parseEntry(body: unknown, today: string): { ok: true; value: New
   }
   if (type === 'expense' && amount === undefined) return { ok: false, error: 'amount' };
   const takesMoney = type === 'expense' || type === 'repair' || type === 'incident';
-  return { ok: true, value: { type, date, text, amount: takesMoney ? amount : undefined, ownerApproved: type === 'expense' ? b.ownerApproved === true : undefined } };
+  let receipt: string | undefined;
+  if (b.receipt !== undefined && b.receipt !== null && b.receipt !== '') {
+    if (typeof b.receipt !== 'string' || !RECEIPT_RE.test(b.receipt) || !takesReceipt(type)) return { ok: false, error: 'receipt' };
+    receipt = b.receipt;
+  }
+  return { ok: true, value: { type, date, text, amount: takesMoney ? amount : undefined, ownerApproved: type === 'expense' ? b.ownerApproved === true : undefined, receipt } };
 }
 
 export function newEntry(input: NewEntry, propertyId: string, id: string, by: string, now = new Date()): Entry {
@@ -61,7 +70,11 @@ export function newEntry(input: NewEntry, propertyId: string, id: string, by: st
   return { ...input, id, propertyId, status: open ? 'open' : 'done', createdAt: now.toISOString(), by, version: 0 };
 }
 
-export function applyEntryOp(e: Entry, op: EntryOp): Entry {
+export function applyEntryOp(e: Entry, op: EntryOp, receipt?: string): Entry {
+  if (op === 'receipt') {
+    if (!takesReceipt(e.type) || !receipt) throw new EntryError('no_receipt');
+    return { ...e, receipt };
+  }
   if (op === 'claim') {
     if (e.type !== 'incident') throw new EntryError('not_incident');
     return { ...e, claimOpened: true };
