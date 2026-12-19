@@ -3,6 +3,7 @@
 // and actions run in the browser only (applyOp is pure), so nothing here can reach real data or real reports.
 import { newEntry, type Entry } from './entries';
 import { emptyFriday, newFriday, weekStartOf, applyFridayStatus, type FridayFile } from './friday';
+import { applyMonthlyStatus, emptyMonthly, newMonthly, type MonthlyFile } from './monthly';
 import { routinesFor } from './routines';
 import type { Owner, Property } from './model';
 import { MILESTONES, PHASES, fromDay, toDay, type MilestoneKey, type Onboarding } from './onboarding';
@@ -112,5 +113,26 @@ export function demoFridays(weekEnd: string): FridayFile[] {
   };
   const ready = applyFridayStatus(newFriday('demo-6', weekEnd, full, 'demo'), 'ready');
   const draft = newFriday('demo-7', weekEnd, { ...emptyFriday(), summary: 'Quiet week, one guest damage claim in progress.', noDecision: true }, 'demo');
+  return [ready, draft];
+}
+
+/** Sample Monthly Owner Reports: one complete and ready to send, one draft with only the costs from the log. */
+export function demoMonthlies(month: string): MonthlyFile[] {
+  const d = (n: number) => `${month}-${String(n).padStart(2, '0')}`;
+  const full = emptyMonthly(month);
+  Object.assign(full, {
+    summary: 'A strong month: three stays at full price and one AC fix before it became a complaint. Weekend rates held up well, and nothing needs your decision.',
+    availableNights: '27', ownBlocked: 'The 21st to the 24th', permits: 'City STR registration renewal, Nov 15', work: 'Pest control on the 1st. Beach chairs arrive on the 4th.',
+    settings: { cleaningInFeeBase: false, referralCredits: 0, serviceMissed: false, launchMissed: false, hostEarnings30: '' },
+    stays: [
+      [d(2), d(6), '4', '640', '80', '20', '', '19.2'],
+      [d(8), d(12), '4', '720', '80', '0', '-30', '21.6'],
+      [d(14), d(18), '4', '760', '80', '25', '', '22.8'],
+      [d(19), d(24), '5', '980', '80', '0', '', '29.4'],
+    ],
+    costs: [[d(5), 'Repairs and maintenance', 'Bedroom AC filter and coil cleaning', '95', 'Attached'], [d(9), 'Operating expense', 'Coffee pods, soap, trash bags', '38.4', 'Attached'], [d(15), 'Operating expense', 'Replacement bedroom curtain', '64', 'None']],
+  });
+  const ready = applyMonthlyStatus(newMonthly('demo-6', month, 'en', full, 'demo'), 'ready');
+  const draft = newMonthly('demo-7', month, 'es', { ...emptyMonthly(month), summary: 'Mes tranquilo, con un reclamo por daño de huésped en curso.', availableNights: '30' }, 'demo');
   return [ready, draft];
 }
