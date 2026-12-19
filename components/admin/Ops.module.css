@@ -259,7 +259,7 @@ div.rgmain, span.rgmain { display: block; }
 .tl { list-style: none; margin: 0; padding: 0; }
 .tlMonth { padding: 8px 16px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); border-top: 1px solid var(--line); }
 .tlMonth:first-child { border-top: 0; }
-.tlEvent { display: flex; align-items: center; gap: 10px; padding: 8px 16px; font-size: 13px; text-decoration: none; color: inherit; }
+.tlEvent { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 16px; font-size: 13px; text-decoration: none; color: inherit; }
 .tlEvent:hover { background: var(--hover); }
 .tlDot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--muted); }
 .tlReport .tlDot { border-color: var(--ok); }
