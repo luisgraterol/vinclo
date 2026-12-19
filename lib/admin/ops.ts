@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { GetCommand, PutCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { dynamo } from './aws';
-import { newOwner, newProperty, todayIn, type Owner, type Property } from './model';
+import { newOwner, newProperty, todayIn, type Lang, type Owner, type Property } from './model';
 import { applyEntryOp, newEntry, type Entry, type EntryOp, type NewEntry } from './entries';
 import { applyOp, newOnboarding, type Onboarding, type Op } from './onboarding';
 import { applyFridayStatus, FridayError, newFriday, routineMonday, type FridayData, type FridayFile, type FridayStatus } from './friday';
 import type { EditRequest, NewPropertyRequest } from './parse';
+import { applyMonthlyStatus, MonthlyError, newMonthly, routineMonth, type MonthlyData, type MonthlyFile, type MonthlyStatus } from './monthly';
 import { routineId } from './routines';
 
 const TABLE = process.env.OPS_TABLE_NAME || 'vinclo-ops';
@@ -15,6 +16,7 @@ const PROPERTY = 'PROPERTY';
 const ONBOARDING = 'ONBOARDING';
 const ENTRY = 'ENTRY'; // sk = <propertyId>#<entryId>
 const ROUTINE = 'ROUTINE'; // sk = <routine id>, see routineId()
+const MONTHLY = 'MONTHLY'; // sk = <propertyId>#<YYYY-MM>: one Monthly Owner Report per property and month
 const FRIDAY = 'FRIDAY'; // sk = <propertyId>#<weekEnd>: one Friday File per property and week
 
 /** Today for the lists that mix markets, as YYYY-MM-DD. For one property use todayIn(market). */
@@ -193,5 +195,48 @@ export async function changeFridayStatus(propertyId: string, weekEnd: string, st
   const period = routineMonday(weekEnd);
   await setRoutine(routineId('prepFriday', period, propertyId), status !== 'draft', by);
   await setRoutine(routineId('sendFriday', period, propertyId), status === 'sent', by);
+  return next;
+}
+
+// ---- Monthly Owner Report
+
+export const getMonthly = (propertyId: string, month: string) => get<MonthlyFile>(MONTHLY, `${propertyId}#${month}`);
+
+export async function listMonthlies(month: string): Promise<MonthlyFile[]> {
+  return (await list<MonthlyFile>(MONTHLY)).filter((f) => f.month === month);
+}
+
+const putMonthly = (f: MonthlyFile, expected: number | null) =>
+  dynamo().send(
+    new PutCommand({
+      TableName: TABLE,
+      Item: { pk: MONTHLY, sk: `${f.propertyId}#${f.month}`, data: f },
+      ...(expected === null
+        ? { ConditionExpression: 'attribute_not_exists(pk)' }
+        : { ConditionExpression: '#d.version = :v', ExpressionAttributeNames: { '#d': 'data' }, ExpressionAttributeValues: { ':v': expected } }),
+    }),
+  );
+
+/** Saves the draft. The first save creates the report; a sent one is final. */
+export async function saveMonthly(propertyId: string, month: string, lang: Lang, data: MonthlyData, by: string): Promise<MonthlyFile> {
+  const current = await getMonthly(propertyId, month);
+  if (!current) {
+    const created = newMonthly(propertyId, month, lang, data, by);
+    await putMonthly(created, null);
+    return created;
+  }
+  if (current.status === 'sent') throw new MonthlyError('already_sent');
+  const next: MonthlyFile = { ...current, lang, data, by, updatedAt: new Date().toISOString(), version: current.version + 1 };
+  await putMonthly(next, current.version);
+  return next;
+}
+
+/** draft -> ready -> sent. Sending closes "Monthly Performance Report" for that property (the invoice is its own routine). */
+export async function changeMonthlyStatus(propertyId: string, month: string, status: MonthlyStatus, by: string): Promise<MonthlyFile | null> {
+  const current = await getMonthly(propertyId, month);
+  if (!current) return null;
+  const next = { ...applyMonthlyStatus(current, status), version: current.version + 1, by };
+  await putMonthly(next, current.version);
+  if (status === 'sent') await setRoutine(routineId('monthlyReport', routineMonth(month), propertyId), true, by);
   return next;
 }
