@@ -2,7 +2,7 @@
 
 Miami is built by joining DBPR vacation-rental licenses (the short-term-rental signal) to the
 Miami-Dade parcel roll (the real owner, mailing address, bed/bath counts, land use), unit by unit.
-Nashville comes straight from the permit roll.
+Nashville comes from the permit roll (owner, bedrooms) plus the county assessor (baths).
 
 HubSpot's configuration takes precedence: every column is a HubSpot contact property (internal
 name) and every enumeration value is one of that property's internal option values, so the
@@ -19,11 +19,12 @@ import logging
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 
 from common.addresses import norm_city, norm_street, norm_unit
 from common.entities import entity_key, looks_like_entity
 from common.jsonl import read_records
+from common.nashville import OWNER_OCCUPIED, is_active, permit_bedrooms, single_unit_parcels
 from common.paths import latest_raw_key
 from common.storage import Storage
 from tasks.normalize.registry import register
@@ -66,11 +67,12 @@ COLD_LIST = "cold_list"
 CONTACT_TYPE_OWNER = "Owner"
 KEY_PREFIX = {"miami": "mia", "nashville": "nsh"}
 
-MAX_UNITS = 5  # spec: drop owners with more than 5 units
+MAX_TEXT = 60_000  # HubSpot rejects text values over 65,536 characters
 DBPR_VACATION_RENTAL_TYPES = {"2006", "2007"}
 DBPR_MIAMI_COUNTY = "Dade"
 DBPR_FILE_URL = "https://www2.myfloridalicense.com/sto/file_download/extracts/hrlodge1.csv"
-NASHVILLE_OWNER_OCCUPIED = "CAZ10A001"
+# Assessor building types where the card is one home, so its baths are the unit's.
+ASSESSOR_HOME_TYPES = {"RESD CONDO", "SINGLE FAM"}
 # County land-use categories we keep: residential homes and condos (drop hotels, commercial).
 RESIDENTIAL_HINTS = ("RESIDENTIAL", "CONDOMINIUM", "SINGLE FAMILY", "TOWNHOUSE", "DUPLEX")
 
@@ -86,6 +88,17 @@ def first_phone(*numbers: str | None) -> str:
         if value:
             return value
     return ""
+
+
+def join_capped(separator: str, parts: list[str], limit: int = MAX_TEXT) -> str:
+    """Join whole parts up to `limit` characters (owners of hundreds of units)."""
+    kept, size = [], 0
+    for part in parts:
+        size += len(part) + len(separator)
+        if size > limit:
+            break
+        kept.append(part)
+    return separator.join(kept)
 
 
 def is_residential(dor_desc: str | None) -> bool:
@@ -236,7 +249,7 @@ def owner_row(owner: Owner, run_date: date) -> dict[str, str]:
             "state": owner.mailing_state,
             "zip": owner.mailing_zip,
             "vinclo_market": owner.market,
-            "vinclo_property": "; ".join(u.line() for u in owner.units),
+            "vinclo_property": join_capped("; ", [u.line() for u in owner.units]),
             "vinclo_units_owned": str(owner.units_owned),
             "vinclo_lives_far": "true" if any(u.lives_far for u in owner.units) else "false",
             "vinclo_licence_signal": (
@@ -247,7 +260,7 @@ def owner_row(owner: Owner, run_date: date) -> dict[str, str]:
             "vinclo_ownership_check": ownership,
             "vinclo_tier": TIER_A if phone else TIER_B,
             "vinclo_lead_source_detail": owner.source_detail,
-            "vinclo_source_urls": "\n".join(urls),
+            "vinclo_source_urls": join_capped("\n", urls),
             "vinclo_owner_of_record": owner.name,
             "vinclo_last_seen": run_date.isoformat(),
             "contact_source": COLD_LIST,
@@ -387,8 +400,6 @@ def miami_owners(upstream: Storage, run_date: date) -> list[Owner]:
     result: list[Owner] = []
     for key, owner in owners.items():
         units = list(folios[key].values())
-        if len(units) > MAX_UNITS:
-            continue  # operator / large holder, per spec
         owner.units, owner.units_owned = units, len(units)
         if looks_like_entity(owner.name):
             officer = officers.get(entity_key(owner.name))
@@ -403,24 +414,52 @@ def miami_owners(upstream: Storage, run_date: date) -> list[Owner]:
 # --------------------------------------------------------------------------- Nashville
 
 
-def nashville_owners(upstream: Storage, run_date: date) -> list[Owner]:
-    owners: dict[str, Owner] = {}
-    permits: dict[str, list[Unit]] = defaultdict(list)
-    for record in _load(upstream, "nashville-str-permits", run_date):
-        row = record["data"]
-        if row.get("Permit_Status") != "ISSUED":
+@dataclass(frozen=True)
+class AssessorCard:
+    bathrooms: str
+    source_url: str
+
+
+def index_assessor(records: Iterable[dict]) -> dict[str, AssessorCard]:
+    """Map parcel -> baths, only for cards that describe exactly one home.
+
+    Full and half baths are added up, as for Miami."""
+    cards: dict[str, AssessorCard] = {}
+    for record in records:
+        a = record["data"]
+        if a.get("building_type") not in ASSESSOR_HOME_TYPES or a.get("cards") != "1":
             continue
-        expiration_ms = row.get("Expiration_Date")
-        if expiration_ms and datetime.fromtimestamp(expiration_ms / 1000, UTC).date() < run_date:
+        full, half = (
+            int(a[k]) if (a.get(k) or "").isdigit() else 0 for k in ("bathrooms", "half_bathrooms")
+        )
+        if full:
+            cards[a["parcel"]] = AssessorCard(str(full + half), record["source_url"])
+    return cards
+
+
+def nashville_owners(upstream: Storage, run_date: date) -> list[Owner]:
+    """Owners with at least one active "not owner occupied" permit, wherever they live."""
+    records = _load(upstream, "nashville-str-permits", run_date)
+    single_unit = single_unit_parcels((r["data"] for r in records), run_date)
+    cards = index_assessor(_load(upstream, "nashville-assessor", run_date))
+    owners: dict[str, Owner] = {}
+    seen: set[str] = set()  # permit numbers: the roll repeats a few
+    for record in records:
+        row = record["data"]
+        if not is_active(row, run_date):
             continue
         name = clean(row.get("Permit_Owner_Name"))
-        if not name:
+        permit = clean(row.get("Permit__"))
+        if not name or permit in seen:
             continue
+        if permit:
+            seen.add(permit)
         mailing_street = clean(
             row.get("Permit_Owner_Addr1"),
             row.get("Permit_Owner_Addr2"),
             row.get("Permit_Owner_Addr3"),
         )
+        mailing_city = clean(row.get("Permit_Owner_City"))
         mailing_zip = clean(row.get("Permit_Owner_Zip"))[:5]
         key = lead_key("nashville", name, mailing_street, mailing_zip)
         if key not in owners:
@@ -428,40 +467,45 @@ def nashville_owners(upstream: Storage, run_date: date) -> list[Owner]:
                 market="nashville",
                 name=name,
                 mailing_street=mailing_street,
-                mailing_city=clean(row.get("Permit_Owner_City")),
+                mailing_city=mailing_city,
                 mailing_state=clean(row.get("Permit_Owner_State")),
                 mailing_zip=mailing_zip,
                 source_detail="Nashville STR permit roll",
             )
-        mailing_city = clean(row.get("Permit_Owner_City"))
-        owner_occupied = row.get("Permit_SubType") == NASHVILLE_OWNER_OCCUPIED
-        permits[key].append(
+        owner = owners[key]
+        owner.units_owned += 1
+        if row.get("Permit_SubType") == OWNER_OCCUPIED:
+            continue  # they host in their own home: counted, but not a unit to offer
+        parcel = clean(row.get("Parcel"))
+        card = cards.get(parcel) if parcel in single_unit else None
+        owner.units.append(
             Unit(
                 address=f"{clean(row.get('Address'))}, "
                 f"{clean(row.get('City'), row.get('State'), clean(row.get('ZIP'))[:5])}",
-                lives_far=not owner_occupied
-                and bool(mailing_city)
+                bedrooms=permit_bedrooms(row.get("Purpose")),
+                bathrooms=card.bathrooms if card else "",
+                lives_far=bool(mailing_city)
                 and norm_city(mailing_city) != norm_city(row.get("City")),
-                source_urls=(record["source_url"],),
-                ref=f"Permit {row['Permit__']}" if row.get("Permit__") else "",
+                source_urls=(record["source_url"], card.source_url if card else ""),
+                ref=f"Permit {permit}" if permit else "",
                 building=clean(row.get("Address")),
                 city=clean(row.get("City")),
                 zip=clean(row.get("ZIP"))[:5],
             )
         )
 
-    result: list[Owner] = []
-    for key, owner in owners.items():
-        units = permits[key]
-        if len(units) > MAX_UNITS:
-            continue
-        far = [u for u in units if u.lives_far]
-        if not far:
-            continue  # spec: drop owners who live near their properties
-        owner.units, owner.units_owned = far, len(units)
+    result = [o for o in owners.values() if o.units]
+    for owner in result:
         if not looks_like_entity(owner.name):
             owner.first, owner.last = split_person(owner.name)
-        result.append(owner)
+    units = [u for o in result for u in o.units]
+    log.info(
+        "nashville: %d owners, %d units (%d with bedrooms, %d with baths)",
+        len(result),
+        len(units),
+        sum(bool(u.bedrooms) for u in units),
+        sum(bool(u.bathrooms) for u in units),
+    )
     return result
 
 

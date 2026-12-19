@@ -10,6 +10,8 @@ Rules (the call sheet, the leads export that `crm-sync` loads, and HubSpot all c
   address) and their new numbers go through the same two rules. Every answer is cached
   (`enrichment/`), so a trace or a scrub is paid once.
 - `leads-latest.csv` gets `phone` = the first usable number (or empty) and Tier A / B to match.
+- A market in `HELD_MARKETS` costs nothing and stays off the call sheet: its owners are neither
+  traced nor scrubbed until it is removed from there.
 - The call sheet (`exports/callsheet/callsheet-latest.csv`) has one row per unit, only for units
   with a usable phone, a street address, a city, bedrooms and bathrooms. Everything left out goes
   to `exports/callsheet/excluded-latest.csv` with its reason.
@@ -42,6 +44,9 @@ DNC_KEY = "enrichment/dnc/dnc-latest.csv"
 CALLSHEET_KEY = "exports/callsheet/callsheet-latest.csv"
 EXCLUDED_KEY = "exports/callsheet/excluded-latest.csv"
 STATES = {"miami": "FL", "nashville": "TN"}
+# Nashville waits for legal's answer on Tennessee's telephone-solicitation rules (state Do Not
+# Call registration). Remove it from here to start tracing and calling.
+HELD_MARKETS = frozenset({"nashville"})
 PHONE_COLUMNS = [
     "primary_phone",
     *(f"mobile_{i}" for i in range(1, 6)),
@@ -86,6 +91,7 @@ EXCLUDED_COLUMNS = [
 DATED_EXPORT = re.compile(r"/year=(?P<y>\d{4})/month=(?P<m>\d{2})/day=(?P<d>\d{2})/")
 NO_ADDRESS = "missing address"
 NO_ROOMS = "missing bedrooms or bathrooms"
+HELD = "market on hold"
 NO_PHONE = "no phone found"
 SHARED = "phone shared by several owners (property manager)"
 DNC = "phone on DNC / litigator list"
@@ -293,6 +299,8 @@ def callsheet(
             reason = NO_ADDRESS
         elif not (unit["bedrooms"] and unit["bathrooms"]):
             reason = NO_ROOMS
+        elif unit["market"] in HELD_MARKETS:
+            reason = HELD
         elif not phones.usable(key):
             reason = phones.why_not(key)
         else:
@@ -348,8 +356,8 @@ def run(args: argparse.Namespace, client: TracerfyClient | None = None) -> int:
     first_unit: dict[str, dict[str, str]] = {}
     for unit in units:
         first_unit.setdefault(unit["vinclo_lead_key"], unit)
-    # Owners with at least one complete unit: the only ones worth paying for.
-    known = {o["vinclo_lead_key"] for o in owners}
+    # Owners with at least one complete unit, in a market we call: the only ones worth paying for.
+    known = {o["vinclo_lead_key"] for o in owners if o["vinclo_market"] not in HELD_MARKETS}
     eligible = {u["vinclo_lead_key"] for u in units if is_complete(u)} & known
 
     def get_client() -> TracerfyClient:

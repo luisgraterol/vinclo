@@ -9,6 +9,7 @@ from conftest import FakeResponse
 from tasks.web_extractor import main as cli
 from tasks.web_extractor.base import JobContext
 from tasks.web_extractor.jobs import dbpr_fl_lodging
+from tasks.web_extractor.jobs import nashville_assessor as assessor
 from tasks.web_extractor.jobs.dbpr_fl_lodging import DbprFlLodging, decode
 from tasks.web_extractor.jobs.miami_dade_parcels import (
     MiamiDadeParcels,
@@ -22,6 +23,7 @@ from tasks.web_extractor.registry import all_jobs
 def test_jobs_are_registered():
     assert {
         "nashville-str-permits",
+        "nashville-assessor",
         "dbpr-fl-lodging",
         "miami-dade-parcels",
         "sunbiz-fl",
@@ -50,6 +52,124 @@ def test_nashville_raises_on_arcgis_error(fake_context_factory):
         assert "ArcGIS" in str(exc)
     else:
         raise AssertionError("should have raised")
+
+
+TODAY = date(2026, 12, 19)
+
+
+def permit(parcel, number, subtype="CAZ10A003"):
+    return {
+        "data": {
+            "Permit__": number,
+            "Permit_Status": "ISSUED",
+            "Permit_SubType": subtype,
+            "Expiration_Date": 1900000000000,
+            "Parcel": parcel,
+        }
+    }
+
+
+def card_page(parcel):
+    return (
+        f'<a href="x?parcelID={parcel}">Map</a> Card 1 of 1 <a>Card 1: RESD CONDO</a>'
+        '<label for="a">Number of Beds:</label> 2</li>'
+        '<label for="b">Number of Baths:</label> 2</li>'
+        '<label for="c">Number of Half Baths:</label> 1</li>'
+    ).encode()
+
+
+def assessor_site(url, params):
+    """Parcel "P7" is account 7; parcels starting with "X" are not on the site."""
+    if "Summary" in url:
+        return FakeResponse(body=card_page("P" + url.rsplit("/", 1)[1]))
+    parcel = params["SingleSearchCriteria"]
+    if parcel.startswith("X"):
+        return FakeResponse(body=b"no results")
+    return FakeResponse(body=f"OnSearchGridSelectAccount({parcel[1:]},false)".encode())
+
+
+@pytest.fixture
+def run_assessor(fake_context_factory, monkeypatch):
+    monkeypatch.setattr(assessor, "PAUSE_SECONDS", 0)
+
+    def run(permits, previous=(), site=assessor_site, today=TODAY):
+        raw = {"nashville-str-permits": permits, "nashville-assessor": list(previous)}
+        ctx, _ = fake_context_factory(site, raw=raw)
+        ctx.run_date = today
+        items = list(assessor.NashvilleAssessor().extract(ctx))
+        return ctx, {i.data["parcel"]: i for i in items}
+
+    return run
+
+
+def as_records(items):
+    return [{"source_url": i.source_url, "data": i.data} for i in items.values()]
+
+
+def test_assessor_reads_baths_only_for_single_unit_rentals(run_assessor):
+    permits = [
+        permit("P1", "1"),
+        permit("P2", "2", subtype="CAZ10A001"),  # owner occupied
+        permit("P3", "3"),  # apartment building: two permits on one parcel
+        permit("P3", "4"),
+        permit("X9", "5"),
+    ]
+    _, items = run_assessor(permits)
+    assert set(items) == {"P1", "X9"}
+    card = items["P1"].data
+    assert (card["bedrooms"], card["bathrooms"], card["half_bathrooms"]) == ("2", "2", "1")
+    assert (card["building_type"], card["cards"]) == ("RESD CONDO", "1")
+    assert items["P1"].source_url.endswith("/Summary/1")
+    assert items["X9"].data["account"] == ""
+
+
+def test_assessor_reuses_known_cards_and_drops_old_parcels(run_assessor):
+    _, first = run_assessor([permit("P1", "1"), permit("X2", "2"), permit("P3", "3")])
+    again = [permit("P1", "1"), permit("X2", "2"), permit("P4", "4")]
+    ctx, items = run_assessor(again, as_records(first))
+    assert set(items) == {"P1", "X2", "P4"}
+    assert len(ctx.calls) == 2  # only P4: one search, one card
+    # Misses are retried sooner than cards are refreshed.
+    ctx, _ = run_assessor(again, as_records(items), today=date(2027, 2, 1))
+    assert [p["SingleSearchCriteria"] for _, p in ctx.calls if p] == ["X2"]
+
+
+def test_assessor_caps_lookups_per_run(run_assessor, monkeypatch):
+    monkeypatch.setattr(assessor, "MAX_LOOKUPS", 2)
+    permits = [permit(f"P{n}", str(n)) for n in range(1, 6)]
+    _, items = run_assessor(permits)
+    assert set(items) == {"P1", "P2"}
+    _, items = run_assessor(permits, as_records(items))
+    assert set(items) == {"P1", "P2", "P3", "P4"}
+
+
+def test_assessor_outage_keeps_progress_but_a_full_block_fails(run_assessor):
+    def down(url, params):
+        raise RuntimeError("HTTP 403")
+
+    permits = [permit(f"P{n}", str(n)) for n in range(1, 10)]
+    with pytest.raises(RuntimeError, match="5 failures in a row"):
+        run_assessor(permits, site=down)
+
+    def down_after_two(url, params):
+        if params and params["SingleSearchCriteria"] not in ("P1", "P2"):
+            raise RuntimeError("HTTP 403")
+        return assessor_site(url, params)
+
+    _, items = run_assessor(permits, site=down_after_two)
+    assert set(items) == {"P1", "P2"}
+
+
+def test_assessor_keeps_a_stale_card_when_its_refresh_fails(run_assessor):
+    _, first = run_assessor([permit("P1", "1")])
+
+    def down(url, params):
+        raise RuntimeError("HTTP 500")
+
+    _, items = run_assessor(
+        [permit("P1", "1")], as_records(first), site=down, today=date(2028, 1, 1)
+    )
+    assert items["P1"].data["bathrooms"] == "2"
 
 
 def dbpr_csv(rows: int) -> str:

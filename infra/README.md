@@ -51,7 +51,7 @@ Un solo schedule (cada 3 días a las 11:00 UTC, 7:00 en Venezuela, desde el lune
 (Step Functions), que corre las tareas por etapas:
 
 ```
-Extract (dbpr-fl-lodging ∥ nashville-str-permits) → Enrich-Parcels (miami-dade-parcels)
+Extract (dbpr-fl-lodging ∥ nashville-str-permits) → Enrich-Parcels (miami-dade-parcels ∥ nashville-assessor)
   → Enrich-Officers (sunbiz-fl) → Normalize (leads ∥ lead_units) → Enrich-Phones (phone-enrich)
   → CRM-Sync (leads)
 ```

@@ -1,8 +1,18 @@
 from datetime import date
 
+import pytest
+
+from common.nashville import OWNER_OCCUPIED, permit_bedrooms
 from common.storage import LocalStorage
 from conftest import write_raw
-from tasks.normalize.datasets.leads import COLUMNS, build, lead_key, split_person
+from tasks.normalize.datasets.leads import (
+    COLUMNS,
+    build,
+    join_capped,
+    lead_key,
+    nashville_owners,
+    split_person,
+)
 
 RUN = date(2026, 12, 1)
 DBPR_URL = "https://www2.myfloridalicense.com/sto/file_download/extracts/hrlodge1.csv"
@@ -88,7 +98,7 @@ def sunbiz(name, officer_name):
     }
 
 
-def nash(owner, subtype="CAZ10A003"):
+def nash(owner, subtype="CAZ10A003", **fields):
     return {
         "source_url": "https://services2.arcgis.com/x/query",
         "data": {
@@ -105,8 +115,32 @@ def nash(owner, subtype="CAZ10A003"):
             "City": "NASHVILLE",
             "State": "TN",
             "ZIP": "37216",
+            "Parcel": "P1",
+            **fields,
         },
     }
+
+
+def assessor(parcel, baths="2", half="0", building="RESD CONDO", cards="1"):
+    return {
+        "source_url": f"https://assessor/{parcel}",
+        "data": {
+            "parcel": parcel,
+            "account": "9",
+            "cards": cards,
+            "building_type": building,
+            "bedrooms": "5",
+            "bathrooms": baths,
+            "half_bathrooms": half,
+        },
+    }
+
+
+def nash_owners(tmp_path, nash_rows, cards=()):
+    write_raw(tmp_path, "nashville-str-permits", RUN, "060000-dddddd", nash_rows)
+    if cards:
+        write_raw(tmp_path, "nashville-assessor", RUN, "060000-eeeeee", cards)
+    return {o.name: o for o in nashville_owners(LocalStorage(tmp_path), RUN)}
 
 
 def build_leads(tmp_path, dbpr_rows, parcels, sunbiz_rows=(), nash_rows=()):
@@ -139,7 +173,7 @@ def test_miami_join_applies_spec_filters(tmp_path):
             dbpr("HOTEL LLC", "400 COLLINS AVE", "UNIT 1"),  # non-residential
             dbpr("OLD LLC", "500 WEST AVE", "UNIT 9", expiry="01/01/2020"),  # expired
             dbpr("MONROE LLC", "1 KEY RD", county="Monroe"),  # outside Dade
-            *big,  # 6 units -> dropped
+            *big,  # 6 units: no cap on units per owner
         ],
         parcels=[
             parcel("F1", "100 OCEAN DR", "5", "SUN LLC"),
@@ -162,7 +196,8 @@ def test_miami_join_applies_spec_filters(tmp_path):
         sunbiz_rows=[sunbiz("SUN LLC", "JOHN DOE")],
     )
     owners = {r["vinclo_owner_of_record"] for r in rows if r["vinclo_market"] == "miami"}
-    assert owners == {"SUN LLC", "CARLOS GOMEZ", "JANE SMITH"}
+    assert owners == {"SUN LLC", "CARLOS GOMEZ", "JANE SMITH", "BIG LLC"}
+    assert by_owner(rows, "BIG LLC")["vinclo_units_owned"] == "6"
 
 
 def test_miami_entity_row_with_officer(tmp_path):
@@ -257,6 +292,78 @@ def test_nashville_still_produced_and_sorted(tmp_path):
     assert nrow["vinclo_market"] == "nashville" and nrow["company"] == "WITHOUTLIMITS LLC"
     assert nrow["vinclo_ownership_check"] == "unverifiable"
     assert nrow["vinclo_tier"] == "b"
+
+
+def test_nashville_bedrooms_from_the_permit_and_baths_from_the_assessor(tmp_path):
+    owner = nash_owners(
+        tmp_path,
+        [nash("A LLC", Purpose="Non-Owner occupied, 3 sleeping rooms, 10 person maximum")],
+        [assessor("P1", baths="2", half="1")],
+    )["A LLC"]
+    [unit] = owner.units
+    assert (unit.bedrooms, unit.bathrooms) == ("3", "3")  # the permit wins over the card's 5
+    assert "https://assessor/P1" in unit.source_urls
+
+
+def test_nashville_baths_stay_empty_when_the_card_is_not_one_home(tmp_path):
+    owners = nash_owners(
+        tmp_path,
+        [
+            nash("APT A", Permit__="1", Parcel="BLDG", Address="1 A ST 101"),
+            nash("APT B", Permit__="2", Parcel="BLDG", Address="1 A ST 102"),
+            nash("DUPLEX", Permit__="3", Parcel="DUP"),
+            nash("TWO CARDS", Permit__="4", Parcel="TWO"),
+            nash("NO BATHS", Permit__="5", Parcel="ZERO"),
+            nash("NO CARD", Permit__="6", Parcel="NONE"),
+        ],
+        [
+            assessor("BLDG"),
+            assessor("DUP", building="RES DUPLEX"),
+            assessor("TWO", cards="2"),
+            assessor("ZERO", baths=""),
+        ],
+    )
+    assert len(owners) == 6
+    assert {u.bathrooms for o in owners.values() for u in o.units} == {""}
+
+
+def test_nashville_keeps_local_and_large_owners_but_not_owner_occupied_homes(tmp_path):
+    owners = nash_owners(
+        tmp_path,
+        [
+            nash("LOCAL LLC", Permit__="L1", Permit_Owner_City="NASHVILLE"),
+            nash("LOCAL LLC", Permit__="L2", subtype=OWNER_OCCUPIED),
+            nash("HOST LLC", Permit__="H1", subtype=OWNER_OCCUPIED),
+            nash("OLD LLC", Permit__="O1", Expiration_Date=1500000000000),
+            *(nash("BIG LLC", Permit__=f"B{n}") for n in range(8)),
+            nash("BIG LLC", Permit__="B0"),  # the roll repeats a permit
+        ],
+    )
+    assert set(owners) == {"LOCAL LLC", "BIG LLC"}
+    assert len(owners["BIG LLC"].units) == owners["BIG LLC"].units_owned == 8
+    local = owners["LOCAL LLC"]
+    assert (len(local.units), local.units_owned, local.units[0].lives_far) == (1, 2, False)
+
+
+@pytest.mark.parametrize(
+    ("text", "rooms"),
+    [
+        ("Ordinance BL2014-951.    1 bdr   6 max occ.", "1"),
+        ("is not Owner occupied, 4 sleeping rooms, 12 person maximum", "4"),
+        ("Two bedroom unit", "2"),
+        ("2 bedrooms approved, 3 sleeping rooms requested", ""),  # contradictory
+        ("18 sleeping rooms", ""),  # typo in the roll
+        ("Ordinance BL2014-951", ""),
+        (None, ""),
+    ],
+)
+def test_permit_bedrooms(text, rooms):
+    assert permit_bedrooms(text) == rooms
+
+
+def test_join_capped_keeps_whole_parts():
+    assert join_capped("; ", ["aaa", "bbb", "ccc"], limit=10) == "aaa; bbb"
+    assert join_capped("; ", ["aaa", "bbb"]) == "aaa; bbb"
 
 
 def test_empty_when_nothing_matches(tmp_path):
