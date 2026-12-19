@@ -21,12 +21,12 @@ export interface TimelineEvent {
 const STATUS_WORD = { draft: 'Draft saved', ready: 'Ready to send', sent: 'Sent' } as const;
 const dayOf = (iso: string) => iso.slice(0, 10);
 
-/** Reports that left draft, and the milestones with a date. Entries are shown by the log itself. */
+/** Reports that left draft, and the go-live date (the other milestones have their own panel). Entries are shown by the log itself. */
 export function timelineEvents(input: { onboarding?: Onboarding | null; fridays: FridayFile[]; monthlies: MonthlyFile[] }): TimelineEvent[] {
   const out: TimelineEvent[] = [];
   for (const m of MILESTONES) {
     const date = input.onboarding?.milestones[m.key];
-    if (date && m.key !== 'signed') out.push({ id: `ms-${m.key}`, date, kind: 'milestone', title: m.key === 'live' ? 'Went live' : m.label, detail: m.key === 'live' ? 'Listing published and bookable' : '' });
+    if (date && m.key === 'live') out.push({ id: `ms-${m.key}`, date, kind: 'milestone', title: m.key === 'live' ? 'Went live' : m.label, detail: m.key === 'live' ? 'Listing published and bookable' : '' });
   }
   for (const f of input.fridays) {
     if (f.status === 'draft') continue;
