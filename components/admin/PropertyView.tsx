@@ -147,10 +147,12 @@ export default function PropertyView({ initial, property, owner, today, demo, en
             <div className={styles.dueCards}>
               {due.map((d) => (
                 <div key={d.tab} className={styles.dueCard}>
-                  <b>{d.title}</b>
-                  <span className={styles.sub}>{d.label}</span>
-                  <span className={d.status === 'none' ? `${styles.chip} ${styles.chipWarn}` : styles.chip}>{d.status === 'none' ? 'Not started' : d.status === 'draft' ? 'Draft' : 'Ready to send'}</span>
                   <a className={`${styles.btn} ${styles.primary}`} href={`/admin/properties/${property.id}?tab=${d.tab}&${d.tab === 'friday' ? 'week' : 'month'}=${d.period}`}>{d.status === 'none' ? 'Start' : 'Open'}</a>
+                  <span className={styles.dueText}>
+                    <b>{d.title}</b>
+                    <span className={styles.sub}>{d.label}</span>
+                  </span>
+                  <span className={d.status === 'none' ? `${styles.chip} ${styles.chipWarn}` : styles.chip}>{d.status === 'none' ? 'Not started' : d.status === 'draft' ? 'Draft' : 'Ready to send'}</span>
                 </div>
               ))}
             </div>

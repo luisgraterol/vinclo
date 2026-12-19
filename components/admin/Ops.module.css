@@ -267,3 +267,31 @@ div.rgmain, span.rgmain { display: block; }
 .tlEvent .grow { flex: 1; min-width: 0; }
 .tlEvent .sub { display: inline; }
 .tlEvent .when { margin-left: auto; }
+
+/* Properties list: search, filters, stage groups */
+.filters { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(4, minmax(130px, 1fr)) auto; gap: 8px; align-items: center; }
+.search { min-width: 0; }
+.stageHead { display: flex; align-items: center; gap: 8px; }
+.stageDot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.stage_onboarding { background: var(--run); }
+.stage_live { background: var(--ok); }
+@media (max-width: 760px) { .filters { grid-template-columns: 1fr 1fr; } .search { grid-column: 1 / -1; } }
+
+/* Timeline rows: date on top, then the row's chips and actions on one line */
+.entryAside { align-items: flex-end; gap: 8px; max-width: 48%; }
+.entryActions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.btnSm { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+@media (max-width: 640px) {
+  .entry { flex-wrap: wrap; }
+  .entry .entryAside { max-width: none; width: 100%; flex-direction: row; justify-content: space-between; align-items: center; }
+  .entry .entryActions { justify-content: flex-start; flex: 1; }
+  .entry .entryAside .when { order: 2; }
+}
+
+/* Reports waiting: action on the left, then what it is, then where it stands */
+.dueCard { flex-direction: row; align-items: center; gap: 12px; }
+.dueCard > .btn { flex: none; min-width: 64px; text-align: center; }
+.dueText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.dueCard > .chip { flex: none; white-space: nowrap; }
+.stageHead { justify-content: flex-start; }
+.table td.num { white-space: nowrap; }
