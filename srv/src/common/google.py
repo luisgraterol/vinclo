@@ -95,13 +95,28 @@ class SheetsClient:
                 f"{method} {path} -> {exc.code}: {exc.read().decode()[:300]}"
             ) from exc
 
-    def replace_values(self, tab: str, rows: list[list]) -> None:
-        """Clear the tab's data (header and formatting stay) and write `rows` from A1."""
-        quoted = urllib.parse.quote(f"'{tab}'")
-        quoted_start = urllib.parse.quote(f"'{tab}'!A1")
-        self._call("POST", f"/values/{quoted}:clear", {})
-        self._call(
-            "PUT",
-            f"/values/{quoted_start}?valueInputOption=USER_ENTERED",
-            {"majorDimension": "ROWS", "values": rows},
-        )
+    def read(self, tab: str) -> list[list]:
+        """The tab's cells as typed: raw numbers and formulas, not their formatted text."""
+        path = f"/values/{urllib.parse.quote(_quoted(tab))}?valueRenderOption=FORMULA"
+        return self._call("GET", path).get("values", [])
+
+    def write(self, tab: str, blocks: dict[str, list[list]], raw: bool = False) -> None:
+        """Write each block of rows from its start cell ("B2"); a None cell is left as it is."""
+        data = [{"range": f"{_quoted(tab)}!{at}", "values": rows} for at, rows in blocks.items()]
+        option = "RAW" if raw else "USER_ENTERED"
+        self._call("POST", "/values:batchUpdate", {"valueInputOption": option, "data": data})
+
+    def tab_id(self, tab: str) -> int:
+        sheets = self._call("GET", "?fields=sheets.properties(sheetId,title)")["sheets"]
+        for sheet in sheets:
+            if sheet["properties"]["title"] == tab:
+                return sheet["properties"].get("sheetId", 0)
+        raise GoogleError(f"the Sheet has no tab named {tab!r}")
+
+    def batch_update(self, requests: list[dict]) -> None:
+        """Apply structural changes; Google applies all of them or none."""
+        self._call("POST", ":batchUpdate", {"requests": requests})
+
+
+def _quoted(tab: str) -> str:
+    return "'" + tab.replace("'", "''") + "'"

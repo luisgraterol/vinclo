@@ -52,8 +52,11 @@ data "aws_iam_policy_document" "crm_sync" {
 
   # Conteos de lo publicado en el Google Sheet, para el admin Monitor.
   statement {
-    actions   = ["s3:PutObject"]
-    resources = ["${local.downstream_arn}/exports/callsheet/published-stats.json"]
+    actions = ["s3:PutObject"]
+    resources = [
+      "${local.downstream_arn}/exports/callsheet/published-stats.json",
+      "${local.downstream_arn}/exports/callsheet/manual-columns.json",
+    ]
   }
 }
 

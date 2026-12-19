@@ -125,9 +125,9 @@ def reconcile(
 
 
 def publish_callsheet(
-    callsheet: list[dict[str, str]], held: set[str], id_property: str
+    downstream_uri: str, callsheet: list[dict[str, str]], held: set[str], id_property: str
 ) -> list[dict[str, str]] | None:
-    """Overwrite the values of the Google Sheet; return the units written (None: skipped).
+    """Update our columns of the Google Sheet; return the units written (None: skipped).
 
     Only reached once HubSpot matches the file. Owners a person still has to look at are left
     out, so Rafa never calls a number HubSpot does not carry. Needs SHEET_ID, GOOGLE_AUDIENCE and
@@ -142,15 +142,16 @@ def publish_callsheet(
         )
         return None
     from common.google import SheetsClient, sheets_token
+    from tasks.crm_sync.sheet import publish
 
     if not callsheet:
         log.warning("call sheet is empty: leaving the Google Sheet as it is")
         return None
     rows = [r for r in callsheet if r[id_property] not in held]
     header = list(callsheet[0].keys())
-    values = [header] + [[r.get(c, "") for c in header] for r in rows]
     client = SheetsClient(sheets_token(audience, account), sheet_id)
-    client.replace_values(os.environ.get("SHEET_TAB", "Call sheet"), values)
+    tab = os.environ.get("SHEET_TAB", "Call sheet")
+    publish(client, tab, header, rows, storage_from_uri(downstream_uri))
     log.info("published %d units to the Google Sheet (%d held back)", len(rows), len(held))
     return rows
 
@@ -277,7 +278,7 @@ def run(args: argparse.Namespace, client: HubSpotClient | None = None) -> int:
     log.info("HubSpot matches the file; %d call sheet owners need review", len(review))
     if sheet_rows:
         try:
-            published = publish_callsheet(sheet_rows, held, spec.id_property)
+            published = publish_callsheet(args.downstream, sheet_rows, held, spec.id_property)
         except Exception as exc:  # the CRM is already in step; surface the failure, do not hide it
             log.error("could not publish the call sheet: %s", exc)
             return 4
