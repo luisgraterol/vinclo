@@ -240,3 +240,12 @@ export async function changeMonthlyStatus(propertyId: string, month: string, sta
   if (status === 'sent') await setRoutine(routineId('monthlyReport', routineMonth(month), propertyId), true, by);
   return next;
 }
+
+// ---- One property's reports (for its page)
+
+async function listFor<T>(pk: string, propertyId: string): Promise<T[]> {
+  const res = await dynamo().send(new QueryCommand({ TableName: TABLE, KeyConditionExpression: 'pk = :pk AND begins_with(sk, :p)', ExpressionAttributeValues: { ':pk': pk, ':p': `${propertyId}#` } }));
+  return (res.Items ?? []).map((i) => i.data as T);
+}
+export const listFridaysFor = (propertyId: string) => listFor<FridayFile>(FRIDAY, propertyId);
+export const listMonthliesFor = (propertyId: string) => listFor<MonthlyFile>(MONTHLY, propertyId);

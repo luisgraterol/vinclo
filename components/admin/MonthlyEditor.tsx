@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import type { Entry } from '@/lib/admin/entries';
 import { propertyShort } from '@/lib/admin/friday';
 import type { Lang, Owner, Property } from '@/lib/admin/model';
@@ -21,7 +22,10 @@ export default function MonthlyEditor({ property, owner, entries, file: saved, m
   const [error, setError] = useState('');
   const [url, setUrl] = useState('');
   const [rendering, setRendering] = useState(false);
+  const [view, setView] = useState<'edit' | 'preview'>('edit');
+  const router = useRouter();
   const urlRef = useRef('');
+  const builtRef = useRef('');
   const locked = file?.status === 'sent';
   const c = calcMonthly(data);
 
@@ -37,7 +41,9 @@ export default function MonthlyEditor({ property, owner, entries, file: saved, m
   const addRow = (kind: 'stays' | 'costs') => set({ [kind]: [...data[kind], []] } as Partial<MonthlyData>);
   const dropRow = (kind: 'stays' | 'costs', r: number) => set({ [kind]: data[kind].filter((_, k) => k !== r) } as Partial<MonthlyData>);
 
+  const signature = JSON.stringify([lang, data]);
   async function refresh() {
+    builtRef.current = signature;
     setRendering(true);
     setError('');
     try {
@@ -48,12 +54,13 @@ export default function MonthlyEditor({ property, owner, entries, file: saved, m
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not build the PDF.'); }
     setRendering(false);
   }
-  useEffect(() => { void refresh(); return () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }; /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); }, []);
+  const show = (v: 'edit' | 'preview') => { setView(v); if (v === 'preview' && (builtRef.current !== signature || !url)) void refresh(); };
 
   async function run(job: () => Promise<MonthlyFile>) {
     setBusy(true);
     setError('');
-    try { setFile(await job()); setDirty(false); } catch (e) { setError(e instanceof Error ? e.message : 'Could not save.'); }
+    try { setFile(await job()); setDirty(false); if (!demo) router.refresh(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not save.'); }
     setBusy(false);
   }
   const save = () => run(() => saveMonthlyDraft(demo, property.id, month, lang, data, file));
@@ -69,18 +76,33 @@ export default function MonthlyEditor({ property, owner, entries, file: saved, m
   const noReceipt = data.costs.filter((r) => r[4] === 'None').length;
 
   return (
-    <>
-      <div className={styles.top}>
-        <h1>{propertyShort(property)} <span className={styles.muted} style={{ fontWeight: 400 }}>{owner.firstName} {owner.lastName} · {monthLabel(month, 'en')}</span></h1>
+    <div className={styles.report}>
+      <div className={styles.reportBar}>
+        <div className={styles.seg} role="tablist" aria-label="View">
+          <button type="button" role="tab" aria-selected={view === 'edit'} className={view === 'edit' ? styles.segOn : ''} onClick={() => show('edit')}>Edit</button>
+          <button type="button" role="tab" aria-selected={view === 'preview'} className={view === 'preview' ? styles.segOn : ''} onClick={() => show('preview')}>PDF preview</button>
+        </div>
+        <span className={file?.status === 'sent' ? `${styles.chip} ${styles.ok}` : styles.chip}>{file ? STATUS[file.status] : 'Not saved yet'}{dirty && file ? ' · unsaved changes' : ''}</span>
         <div className={styles.actions}>
-          <span className={styles.chip}>{file ? STATUS[file.status] : 'Not saved yet'}</span>
-          <a className={styles.btn} href={`/admin/monthly?month=${month}`}>All reports</a>
+          {!locked ? <button type="button" className={styles.btn} onClick={save} disabled={busy || (!dirty && !!file)}>{demo ? 'Save (demo: not stored)' : 'Save draft'}</button> : null}
+          {file?.status === 'ready' || file?.status === 'sent' ? null : <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={() => move('ready')} disabled={busy}>Mark ready</button>}
+          {file?.status === 'ready' ? <>
+            <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={() => move('sent')} disabled={busy}>Mark sent</button>
+            <button type="button" className={styles.btn} onClick={() => move('draft')} disabled={busy}>Back to draft</button></> : null}
+          {url ? <a className={styles.btn} href={url} download={name}>Download PDF</a> : null}
         </div>
       </div>
-      <div className={styles.body}>
-        {error ? <div className={styles.err} role="alert">{error}</div> : null}
-        {locked ? <div className={styles.muted}>This report was sent, so it is final.</div> : null}
-        <div className={styles.two}>
+      {error ? <div className={styles.err} role="alert">{error}</div> : null}
+      {locked ? <div className={styles.muted}>This one was sent, so it is final.</div> : null}
+      {view === 'preview' ? (
+        <div className={styles.previewBox}>
+          {rendering && !url ? <div className={styles.empty}>Building the PDF…</div> : url ? <iframe title="PDF preview" src={`${url}#toolbar=0&navpanes=0&view=FitH`} className={styles.previewFrame} /> : null}
+          <div className={styles.actions}>
+            <button type="button" className={styles.btn} onClick={refresh} disabled={rendering}>{rendering ? 'Building…' : 'Rebuild'}</button>
+            {url ? <a className={styles.btn} href={url} target="_blank" rel="noopener noreferrer">Open full size</a> : null}
+          </div>
+        </div>
+      ) : (
           <fieldset disabled={locked || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <div className={styles.panel}><div className={styles.pad}>
               <div className={styles.field}><label htmlFor="mo-lang">Report language</label>
@@ -149,20 +171,7 @@ export default function MonthlyEditor({ property, owner, entries, file: saved, m
             </div></div>
           </fieldset>
 
-          <div style={{ position: 'sticky', top: 12, alignSelf: 'start' }}>
-            <div className={styles.actions} style={{ flexWrap: 'wrap', marginBottom: 8 }}>
-              <button type="button" className={styles.btn} onClick={refresh} disabled={rendering}>{rendering ? 'Building…' : 'Refresh preview'}</button>
-              {!locked ? <button type="button" className={styles.btn} onClick={save} disabled={busy || (!dirty && !!file)}>{demo ? 'Save (demo: not stored)' : 'Save draft'}</button> : null}
-              {file?.status === 'ready' || file?.status === 'sent' ? null : <button type="button" className={styles.btn} onClick={() => move('ready')} disabled={busy}>Mark ready</button>}
-              {file?.status === 'ready' ? <>
-                <button type="button" className={styles.btn} onClick={() => move('sent')} disabled={busy}>Mark sent</button>
-                <button type="button" className={styles.btn} onClick={() => move('draft')} disabled={busy}>Back to draft</button></> : null}
-              {url ? <a className={styles.btn} href={url} download={name}>Download PDF</a> : null}
-            </div>
-            {url ? <iframe title="Monthly Owner Report preview" src={url} style={{ width: '100%', height: 'min(80vh, 900px)', border: '1px solid var(--line, #ccc)', borderRadius: 8, background: '#fff' }} /> : <div className={styles.empty}>Building the PDF…</div>}
-          </div>
-        </div>
-      </div>
-    </>
+      )}
+    </div>
   );
 }
