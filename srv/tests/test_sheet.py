@@ -174,6 +174,26 @@ def test_refuses_without_touching_the_sheet(tmp_path, header, rows):
     assert sheet.calls == []
 
 
+def test_new_rows_go_between_existing_ones(tmp_path):
+    # At an edge of the table they would fall outside its row colors and filter.
+    sheet = FakeSheet([COLUMNS, line(unit(1)), line(unit(2))])
+    inserted = []
+    apply = sheet.batch_update
+    sheet.batch_update = lambda requests: (inserted.extend(requests), apply(requests))
+    publish(sheet, "t", COLUMNS, [unit(1), unit(2), unit(3)], LocalStorage(tmp_path))
+    span = inserted[0]["insertDimension"]["range"]
+    assert (span["startIndex"], span["endIndex"]) == (2, 3)
+    assert sheet.read("t") == [COLUMNS, line(unit(1)), line(unit(2)), line(unit(3))]
+
+
+def test_every_unit_can_change_at_once(tmp_path):
+    sheet = FakeSheet([COLUMNS + ["notes"], line(unit(1), "a"), line(unit(2), "b")])
+    publish(sheet, "t", COLUMNS, [unit(3), unit(4)], LocalStorage(tmp_path))
+    assert sheet.read("t")[1:] == [line(unit(3)), line(unit(4))]
+    publish(sheet, "t", COLUMNS, [unit(1), unit(2), unit(4)], LocalStorage(tmp_path))
+    assert sheet.read("t")[1:] == [line(unit(1), "a"), line(unit(2), "b"), line(unit(4))]
+
+
 def test_reports_an_edit_that_lands_in_the_middle(tmp_path):
     class Busy(FakeSheet):
         def batch_update(self, requests):
